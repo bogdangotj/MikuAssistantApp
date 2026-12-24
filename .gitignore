@@ -1,0 +1,20 @@
+# Gradle / Android build output
+.gradle/
+build/
+app/build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+.kotlin/
+
+# Signing keys and passwords (keep private)
+keystore/
+keystore.properties
+*.jks
+*.keystore
+
+# Stockfish binary is downloaded separately (see README_ENGINE.md, CI downloads it too)
+app/src/main/jniLibs/
