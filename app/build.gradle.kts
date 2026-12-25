@@ -21,8 +21,9 @@ android {
         applicationId = "com.miku.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // CI задаёт версию через переменные окружения; локально остаются значения по умолчанию.
+        versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("VERSION_NAME") ?: "1.0"
     }
 
     signingConfigs {
