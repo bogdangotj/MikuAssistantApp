@@ -82,7 +82,6 @@ object ChatUi {
             setTextColor(Color.WHITE)
             setLineSpacing(0f, 1.15f)
             this.maxWidth = maxWidth
-            setTextIsSelectable(true)
         })
     }
 
@@ -125,7 +124,6 @@ object ChatUi {
             textSize = 13f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#E6F7F5"))
-            setTextIsSelectable(true)
         })
         box.addView(hsv)
         return box

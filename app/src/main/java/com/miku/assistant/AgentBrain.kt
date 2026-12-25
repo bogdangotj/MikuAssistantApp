@@ -129,20 +129,32 @@ object AgentBrain {
         }
     }
 
+    /** Вложение из чата: картинка (base64), текст файла или просто имя файла. */
+    data class ChatAttachment(val name: String, val mime: String, val base64: String? = null, val textContent: String? = null)
+
     /** Обычный чат с Мику (без действий и скриншотов): история + ответ с Markdown. */
-    fun chatReply(prefs: PrefsManager, history: List<Pair<String, String>>, userText: String): String {
+    fun chatReply(prefs: PrefsManager, history: List<Pair<String, String>>, userText: String, attachments: List<ChatAttachment> = emptyList()): String {
         if (prefs.apiKey.isBlank()) return "Ой, ты ещё не вписал API-ключ в настройках! Загляни в раздел «Нейросеть и API»."
         val histText = history.takeLast(prefs.contextTurns).joinToString("\n") { (r, t) ->
             (if (r == "user") "Пользователь" else "Мику") + ": " + t.take(2000)
+        }
+        val attachText = attachments.joinToString("\n") { a ->
+            when {
+                a.textContent != null -> "Прикреплённый файл «${a.name}»:\n${a.textContent.take(12000)}"
+                a.base64 != null -> "Прикреплено изображение «${a.name}» — посмотри вложение."
+                else -> "Прикреплён файл «${a.name}» (${a.mime.ifBlank { "файл" }}). Содержимое не текстовое, скажи, что получила файл."
+            }
         }
         val prompt = """
             ${prefs.personality}
             Ты общаешься с пользователем в чате приложения. Отвечай живо и по делу на русском.\n            Можно использовать Markdown: **жирный**, *курсив*, `код` и блоки кода в тройных обратных кавычках с языком.\n            Диалог (старые сверху):
             $histText
             Пользователь: $userText
+            $attachText
         """.trimIndent()
+        val images = attachments.mapNotNull { a -> a.base64?.let { a.mime to it } }
         return try {
-            callModel(prefs, prompt, null, expectJson = false).trim().ifBlank { "…" }
+            callModel(prefs, prompt, null, expectJson = false, images = images).trim().ifBlank { "…" }
         } catch (e: Exception) {
             val m = e.message.orEmpty()
             when {
@@ -345,7 +357,7 @@ object AgentBrain {
         return AgentStep("done", reply = "Ошибка ответа ИИ: ${errMsg.ifBlank { "не удалось разобрать JSON" }.take(110)}")
     }
 
-    private fun callModel(prefs: PrefsManager, prompt: String, screenB64: String?, expectJson: Boolean): String {
+    private fun callModel(prefs: PrefsManager, prompt: String, screenB64: String?, expectJson: Boolean, images: List<Pair<String, String>> = emptyList()): String {
         val key = prefs.apiKey.trim()
         val pr = Providers.byId(prefs.provider)
         val savedModel = prefs.modelName.trim()
@@ -354,10 +366,11 @@ object AgentBrain {
         } else {
             savedModel.ifBlank { pr.model.ifBlank { "gpt-4o-mini" } }
         }
-        if (pr.id == "gemini") return callGemini(key, model, prompt, screenB64, expectJson)
+        val all = if (!screenB64.isNullOrBlank()) listOf("image/jpeg" to screenB64) + images else images
+        if (pr.id == "gemini") return callGemini(key, model, prompt, all, expectJson)
         val legacy = pr.id == "openai" && prefs.customUrl.isNotBlank() && !prefs.customUrl.contains("openrouter.ai")
         val url = if (legacy || pr.url.isBlank()) prefs.customUrl else pr.url
-        return callOpenAiCompatible(url, key, model, prompt, screenB64)
+        return callOpenAiCompatible(url, key, model, prompt, all)
     }
 
     private fun extractJsonObject(raw: String): String {
@@ -371,13 +384,13 @@ object AgentBrain {
         return if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
     }
 
-    private fun callGemini(apiKey: String, model: String, prompt: String, screenB64: String?, expectJson: Boolean): String {
+    private fun callGemini(apiKey: String, model: String, prompt: String, images: List<Pair<String, String>>, expectJson: Boolean): String {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val parts = JSONArray().put(JSONObject().put("text", prompt))
-        if (!screenB64.isNullOrBlank()) {
+        images.forEach { (mime, b64) ->
             parts.put(JSONObject().put("inlineData", JSONObject().apply {
-                put("mimeType", "image/jpeg")
-                put("data", screenB64)
+                put("mimeType", mime.ifBlank { "image/jpeg" })
+                put("data", b64)
             }))
         }
         val body = JSONObject().apply {
@@ -398,12 +411,14 @@ object AgentBrain {
             .getString("text")
     }
 
-    private fun callOpenAiCompatible(url: String, apiKey: String, model: String, prompt: String, screenB64: String?): String {
+    private fun callOpenAiCompatible(url: String, apiKey: String, model: String, prompt: String, images: List<Pair<String, String>>): String {
         fun send(withImage: Boolean): String {
-            val content: Any = if (withImage && !screenB64.isNullOrBlank()) {
-                JSONArray()
-                    .put(JSONObject().put("type", "text").put("text", prompt))
-                    .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$screenB64")))
+            val content: Any = if (withImage && images.isNotEmpty()) {
+                val arr = JSONArray().put(JSONObject().put("type", "text").put("text", prompt))
+                images.forEach { (mime, b64) ->
+                    arr.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:${mime.ifBlank { "image/jpeg" }};base64,$b64")))
+                }
+                arr
             } else {
                 prompt
             }
@@ -422,10 +437,10 @@ object AgentBrain {
         }
 
         return try {
-            send(withImage = !screenB64.isNullOrBlank())
+            send(withImage = images.isNotEmpty())
         } catch (e: Exception) {
             val msg = e.message.orEmpty()
-            if (!screenB64.isNullOrBlank() && (msg.contains("HTTP 400") || msg.contains("HTTP 422"))) {
+            if (images.isNotEmpty() && (msg.contains("HTTP 400") || msg.contains("HTTP 422"))) {
                 send(withImage = false)
             } else {
                 throw e
