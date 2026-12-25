@@ -89,10 +89,17 @@ jobs:
         with:
           name: MikuAssistant-release-${{ env.VERSION_NAME }}
           path: MikuAssistant-${{ env.VERSION_NAME }}.apk
+      - name: Prepare short changelog
+        run: |
+          {
+            git log -1 --pretty=%B | sed 's/\r$//' | grep -v '^Co-Authored-By:' | grep -v '^🤖' | sed '/^[[:space:]]*$/d' | head -3
+          } > release-notes.txt
+          if [ ! -s release-notes.txt ]; then echo "Небольшие исправления и улучшения." > release-notes.txt; fi
+          cat release-notes.txt
       - name: Publish signed APK to Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: Miku Assistant ${{ env.VERSION_NAME }}
-          body: Signed release APK, build ${{ github.run_number }} from commit ${{ github.sha }}.
+          body_path: release-notes.txt
           files: MikuAssistant-${{ env.VERSION_NAME }}.apk

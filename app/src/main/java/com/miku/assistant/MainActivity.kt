@@ -134,19 +134,42 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    /** Удалить скачанный APK только когда приложение уже запущено на обновлённой версии. */
+    private fun cleanupUpdateCache() {
+        try {
+            val apk = File(cacheDir, "update.apk")
+            val verFile = File(cacheDir, "update.version")
+            if (!apk.exists()) return
+            val downloaded = if (verFile.exists()) verFile.readText().trim() else ""
+            if (downloaded.isNotBlank() && Updater.compareVersions(Updater.currentVersion(this), downloaded) >= 0) {
+                apk.delete()
+                verFile.delete()
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun downloadAndInstall(rel: Updater.Release, token: String) {
+        val apk = File(cacheDir, "update.apk")
+        val verFile = File(cacheDir, "update.version")
+        // Уже скачан этот же APK — не качаем заново, просто ставим.
+        if (apk.exists() && verFile.exists() && verFile.readText().trim() == rel.version) {
+            startSmartInstall(apk)
+            return
+        }
         val dlg = AlertDialog.Builder(this).setTitle("Загрузка обновления").setMessage("Скачиваю APK ${rel.version}…").setCancelable(false).show()
         Thread {
-            val apk = File(cacheDir, "update.apk")
             if (apk.exists()) apk.delete()
+            if (verFile.exists()) verFile.delete()
             val err = Updater.download(token, rel.apkUrl, apk)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dlg.dismiss()
                 if (err != null || !apk.exists()) {
+                    apk.delete()
                     AlertDialog.Builder(this).setTitle("Не удалось скачать обновление").setMessage(err ?: "Файл не скачан").setPositiveButton("Ок", null).show()
                     return@runOnUiThread
                 }
+                try { verFile.writeText(rel.version) } catch (_: Exception) {}
                 startSmartInstall(apk)
             }
         }.start()
@@ -325,6 +348,7 @@ class MainActivity : AppCompatActivity() {
         val pm = PrefsManager(this)
         ModelPack.load(this)
         VoiceEngine.init(this)
+        cleanupUpdateCache()
 
         // Мику ушла (best-effort: метка хранится в данных приложения и может восстановиться из резервной копии)
         if (Relationship.hasLeft(this)) {
@@ -416,6 +440,41 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(hero)
         root.addView(neonBtn("🪪 Профиль Мику и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
+
+        // Вызов Мику — всегда сверху, вне разделов
+        val summonCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.shape(th.heroFill, th.heroStroke, 40f, 3)
+            setPadding(28, 20, 28, 24)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 }
+        }
+        val volSummonCheck = CheckBox(this).apply {
+            text = "🔊 Вызов голосом по удержанию «Громкость −»"
+            setTextColor(Color.WHITE)
+            isChecked = pm.volumeButtonSummon
+            setOnCheckedChangeListener { _, v -> pm.volumeButtonSummon = v }
+            setPadding(0, 0, 0, 4)
+        }
+        summonCard.addView(volSummonCheck)
+        summonCard.addView(neonBtn("⚡ Вызов по кнопке Питания (Ассистент)", teal) {
+            try {
+                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }
+        })
+        summonCard.addView(neonBtn("✨ ВЫЗВАТЬ МИКУ НА ЭКРАН", pink) {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Сначала выдайте разрешение поверх окон", Toast.LENGTH_SHORT).show()
+                return@neonBtn
+            }
+            startForegroundService(Intent(this, FloatingMascotService::class.java))
+            finish()
+        })
+        summonCard.addView(neonBtn("🌙 Убрать Мику (остановить сервис)", Color.GRAY) {
+            stopService(Intent(this, FloatingMascotService::class.java))
+        })
+        root.addView(summonCard)
 
         // Справка
         val secHelp = section("📖 Справка")
@@ -786,45 +845,20 @@ class MainActivity : AppCompatActivity() {
         statusBtn("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе ниже", Toast.LENGTH_SHORT).show() }
         secLaunch.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
         secLaunch.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
-        secLaunch.addView(neonBtn("Разрешить камеру (чтобы Мику видела мир)", teal) {
+        statusBtn("Камера (чтобы Мику видела мир)", { ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 102)
             } else {
                 Toast.makeText(this, "Камера уже разрешена", Toast.LENGTH_SHORT).show()
             }
-        })
-        secLaunch.addView(neonBtn("Разрешить микрофон (для голосового режима)", teal) {
+        }
+        statusBtn("Микрофон (для голосового режима)", { ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
             } else {
                 Toast.makeText(this, "Микрофон уже разрешён", Toast.LENGTH_SHORT).show()
             }
-        })
-        val volSummonCheck = CheckBox(this).apply {
-            text = "🔊 Вызов голосом по удержанию «Громкость −»"
-            setTextColor(Color.parseColor("#07363B"))
-            isChecked = pm.volumeButtonSummon
-            setOnCheckedChangeListener { _, v -> pm.volumeButtonSummon = v }
         }
-        secLaunch.addView(volSummonCheck)
-        secLaunch.addView(neonBtn("⚡ Вызов по кнопке Питания (Ассистент)", teal) {
-            try {
-                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-            }
-        })
-        secLaunch.addView(neonBtn("✨ ВЫЗВАТЬ МИКУ НА ЭКРАН", pink) {
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Сначала выдайте разрешение поверх окон", Toast.LENGTH_SHORT).show()
-                return@neonBtn
-            }
-            startForegroundService(Intent(this, FloatingMascotService::class.java))
-            finish()
-        })
-        secLaunch.addView(neonBtn("🌙 Убрать Мику (остановить сервис)", Color.GRAY) {
-            stopService(Intent(this, FloatingMascotService::class.java))
-        })
 
         scroll.addView(root)
 
