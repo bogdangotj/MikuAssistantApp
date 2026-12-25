@@ -8,7 +8,7 @@ import java.io.File
 
 object Backup {
     private val PREFS = listOf("miku_prefs", "miku_rel", "miku_lessons", "miku_models")
-    private val SECRET_KEYS = setOf("api_key", "key_profiles")
+    private val SECRET_KEYS = setOf("api_key", "key_profiles", "github_token")
 
     fun full(c: Context, withKeys: Boolean): String {
         val root = JSONObject().put("type", "miku-backup").put("v", 1).put("time", System.currentTimeMillis())

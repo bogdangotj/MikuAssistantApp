@@ -54,16 +54,7 @@ object AutoSetup {
         return runAll { cmd -> execShizuku(cmd) }
     }
 
-    private fun execShizuku(cmd: String): Pair<Boolean, String> = try {
-        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-        m.isAccessible = true
-        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-        val out = p.inputStream.bufferedReader().readText()
-        val ok = p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0
-        ok to out.trim()
-    } catch (e: Throwable) {
-        false to ((e.cause ?: e).message ?: "ошибка Shizuku")
-    }
+    private fun execShizuku(cmd: String): Pair<Boolean, String> = ShizukuShell.exec(cmd)
 
     private fun exec(shell: String, cmd: String): Pair<Boolean, String> = try {
         val p = ProcessBuilder(shell, "-c", cmd).redirectErrorStream(true).start()
@@ -81,5 +72,73 @@ object AutoSetup {
             lines.add((if (ok) "✅ " else "❌ ") + labels.getOrElse(i) { cmd } + (if (!ok && out.isNotBlank()) " — " + out.lines().last().take(120) else ""))
         }
         return Result(allOk, lines)
+    }
+}
+
+/** Выполнение shell/ADB-команд через Shizuku (uid 2000) с запросом разрешения пользователя. */
+object ShizukuShell {
+    private const val REQUEST_CODE = 4243
+    private var permListener: Shizuku.OnRequestPermissionResultListener? = null
+
+    private val BANNED = listOf(
+        Regex("(^|[;&|]\\s*)reboot\\b"),
+        Regex("(^|[;&|]\\s*)(shutdown|poweroff|halt)\\b"),
+        Regex("\\brm\\s+-[a-zA-Z]*r[a-zA-Z]*f?\\s+/(\\s|$)"),
+        Regex("\\bmkfs\\b"),
+        Regex("\\bdd\\s+if="),
+        Regex("\\bpm\\s+(uninstall|clear)\\s+com\\.miku\\.assistant\\b"),
+        Regex("\\bfactoryreset\\b", RegexOption.IGNORE_CASE)
+    )
+
+    fun ready(): Boolean = AutoSetup.shizukuReady()
+
+    fun hasPermission(): Boolean = AutoSetup.hasShizukuPermission()
+
+    /** null — команда допустима, иначе причина отказа. */
+    fun validate(cmd: String): String? {
+        val c = cmd.trim()
+        if (c.isBlank()) return "Пустая команда."
+        if (c.length > 600) return "Слишком длинная команда."
+        if (BANNED.any { it.containsMatchIn(c) }) return "Эту команду нельзя выполнять через Shizuku."
+        return null
+    }
+
+    /** Показать системный запрос разрешения Shizuku и вернуть ответ пользователя. */
+    fun requestPermission(onResult: (Boolean) -> Unit) {
+        val l = Shizuku.OnRequestPermissionResultListener { code, res ->
+            if (code != REQUEST_CODE) return@OnRequestPermissionResultListener
+            try { permListener?.let { Shizuku.removeRequestPermissionResultListener(it) } } catch (_: Throwable) {}
+            permListener = null
+            onResult(res == PackageManager.PERMISSION_GRANTED)
+        }
+        try { permListener?.let { Shizuku.removeRequestPermissionResultListener(it) } } catch (_: Throwable) {}
+        permListener = l
+        Shizuku.addRequestPermissionResultListener(l)
+        Shizuku.requestPermission(REQUEST_CODE)
+    }
+
+    /** Выполнить команду и передать ей данные на stdin (например, записать APK в /data/local/tmp). */
+    fun execWithInput(cmd: String, input: ByteArray): Pair<Boolean, String> = try {
+        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+        Thread { try { p.outputStream.use { it.write(input) } } catch (_: Throwable) {} }.start()
+        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
+        val ok = p.waitFor(90, TimeUnit.SECONDS) && p.exitValue() == 0
+        ok to out.trim()
+    } catch (e: Throwable) {
+        false to ((e.cause ?: e).message ?: "ошибка Shizuku")
+    }
+
+    /** Выполнить команду от имени оболочки (uid 2000). Возвращает (успех, вывод). */
+    fun exec(cmd: String): Pair<Boolean, String> = try {
+        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        val p = m.invoke(null, arrayOf("sh", "-c", "$cmd 2>&1"), null, null) as Process
+        val out = p.inputStream.bufferedReader().readText()
+        val ok = p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0
+        ok to out.trim()
+    } catch (e: Throwable) {
+        false to ((e.cause ?: e).message ?: "ошибка Shizuku")
     }
 }

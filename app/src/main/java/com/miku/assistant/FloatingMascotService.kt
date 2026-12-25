@@ -926,7 +926,7 @@ class FloatingMascotService : Service() {
         bar.input.requestFocus()
     }
 
-    private fun askUserConfirm(actionDesc: String): Boolean {
+    private fun askUserConfirm(actionDesc: String, title: String = "Безопасный режим. Подтвердить?"): Boolean {
         val approved = AtomicBoolean(false)
         val latch = CountDownLatch(1)
         handler.post {
@@ -936,7 +936,7 @@ class FloatingMascotService : Service() {
                 setPadding(28, 24, 28, 24)
             }
             val tv = TextView(this).apply {
-                text = "Безопасный режим. Подтвердить?\n$actionDesc"
+                text = "$title\n$actionDesc"
                 setTextColor(Color.WHITE)
             }
             val yes = Button(this).apply {
@@ -1056,7 +1056,7 @@ class FloatingMascotService : Service() {
                     // Системные действия: работают и без нажатий по экрану
                     if (step.action in PhoneControl.SYSTEM_ACTIONS) {
                         val risky = step.requiresConfirm || step.action in setOf("sms", "dial", "power_menu", "lock_screen") || (step.action == "root" && RootShell.needsConfirm(step.text))
-                        if (prefs.safeMode && risky && !askUserConfirm("${step.action}: ${step.target} ${step.text}")) {
+                        if ((step.action == "shizuku" || (prefs.safeMode && risky)) && !askUserConfirm("${step.action}: ${step.target} ${step.text}", if (step.action == "shizuku") "Разрешить Shizuku-команду?" else "Безопасный режим. Подтвердить?")) {
                             showUndertaleSpeech("Хорошо, отменяю!")
                             break
                         }
@@ -1077,6 +1077,11 @@ class FloatingMascotService : Service() {
                             }
                             "read_notifications" -> { showNotificationDigest(true); true }
                             "root" -> runRoot(step)
+                            "shizuku" -> {
+                                val r = runShizuku(step)
+                                if (r.second.isNotBlank()) engineOut = r.second
+                                r.first
+                            }
                             "paint_setup" -> denormSetup(step.setupJson, dw, dh)?.let { Painter.parseSetup(it); true } ?: false
                             "trace" -> denormSetup(step.setupJson, dw, dh)?.let { tj ->
                                 val bmp = if (tj.optString("path").isBlank()) captureBitmapClean(acc) else null
@@ -1089,7 +1094,7 @@ class FloatingMascotService : Service() {
                         }
                         if (step.action == "engine") showUndertaleSpeech("♟ " + engineOut.substringBefore(" Если король").take(170))
                         if (step.action != "engine") engineConsec = 0
-                        stepHistory.add("${step.action}(${step.target}) -> executed=$okSys" + if (engineOut.isNotBlank()) " | РЕЗУЛЬТАТ ДВИЖКА: $engineOut" else "")
+                        stepHistory.add("${step.action}(${step.target}) -> executed=$okSys" + if (engineOut.isNotBlank()) (if (step.action == "engine") " | РЕЗУЛЬТАТ ДВИЖКА: $engineOut" else " | РЕЗУЛЬТАТ: $engineOut") else "")
                         if (!okSys) showUndertaleSpeech("Не получилось выполнить «${step.action}». Возможно, нужно включить Спец. возможности.")
                         Thread.sleep(450)
                         continue
@@ -1337,6 +1342,11 @@ class FloatingMascotService : Service() {
         val les = Lessons.forPrompt(this, appLabel(AssistantAccessibilityService.currentPkg), goal)
         if (les.isNotBlank()) parts.add(les)
         if (prefs.rootEnabled) parts.add("Root-режим: " + if (RootShell.available()) "ВКЛЮЧЁН" else "включён, но root на телефоне не найден")
+        parts.add("Shizuku: " + when {
+            !ShizukuShell.ready() -> "не запущен (действие shizuku недоступно)"
+            ShizukuShell.hasPermission() -> "ВКЛЮЧЁН (ADB-команды через действие shizuku, каждая с подтверждением пользователя)"
+            else -> "запущен, но нет разрешения (действие shizuku запросит разрешение у пользователя)"
+        })
         return parts.joinToString("\n")
     }
 
@@ -1368,6 +1378,35 @@ class FloatingMascotService : Service() {
         if (!RootShell.available()) { showUndertaleSpeech("Root-доступ на этом телефоне не найден."); return false }
         RootShell.validate(step.text)?.let { showUndertaleSpeech(it); return false }
         return if (step.text.trim().startsWith("input")) unblocked(60L, 200L) { RootShell.exec(step.text).first } else RootShell.exec(step.text).first
+    }
+
+    /** ADB/shell-команда через Shizuku. Вызывается только после подтверждения пользователя. */
+    private fun runShizuku(step: AgentStep): Pair<Boolean, String> {
+        val cmd = step.text.trim()
+        val bad = ShizukuShell.validate(cmd)
+        if (bad != null) { showUndertaleSpeech(bad); return false to bad }
+        if (!ShizukuShell.ready()) {
+            val m = "Shizuku не запущен. Запусти приложение Shizuku и попробуй снова."
+            showUndertaleSpeech(m); return false to m
+        }
+        if (!ShizukuShell.hasPermission()) {
+            val m = "Нужно разрешение Shizuku. Подтверди его на экране и повтори команду."
+            handler.post {
+                try {
+                    ShizukuShell.requestPermission { ok -> handler.post {
+                        showUndertaleSpeech(if (ok) "Разрешение Shizuku получено! Повтори команду." else "Shizuku не дал разрешение.")
+                    } }
+                } catch (e: Throwable) {
+                    showUndertaleSpeech("Не удалось запросить разрешение Shizuku: ${e.message}")
+                }
+            }
+            showUndertaleSpeech(m); return false to m
+        }
+        val (ok, out) = ShizukuShell.exec(cmd)
+        val res = out.take(300)
+        val say = (if (ok) "✅ " else "❌ ") + if (res.isBlank()) (if (ok) "Готово!" else "Команда не выполнена.") else res
+        showUndertaleSpeech(say)
+        return ok to res
     }
 
     /** Мику уходит: прощается, стирает свои данные и предлагает системное удаление (его подтверждает пользователь). */

@@ -22,6 +22,11 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("api_key", "") ?: ""
         set(v) = prefs.edit().putString("api_key", v).apply()
 
+    /** Токен GitHub для проверки обновлений (нужен, пока репозиторий приватный). */
+    var githubToken: String
+        get() = prefs.getString("github_token", "") ?: ""
+        set(v) = prefs.edit().putString("github_token", v).apply()
+
     var customUrl: String
         get() = prefs.getString("custom_url", "https://openrouter.ai/api/v1/chat/completions") ?: ""
         set(v) = prefs.edit().putString("custom_url", v).apply()
