@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
 
-    override fun onResume() { super.onResume(); heroAnim?.start(); refreshers.forEach { it() } }
+    override fun onResume() { super.onResume(); heroAnim?.play("happy"); heroAnim?.start(); refreshers.forEach { it() } }
     private fun teachDialog() {
         val app = android.widget.EditText(this).apply { hint = "Приложение (можно оставить пустым)"; setSingleLine() }
         val rule = android.widget.EditText(this).apply { hint = "Правило: что и как делать" }
@@ -396,8 +396,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val heroImg = ImageView(this).apply { setImageResource(R.drawable.miku_idle); scaleType = ImageView.ScaleType.FIT_CENTER }
-        heroAnim = MikuAnimator(heroImg).also { it.minFrameMs = 33L }
+        val heroImg = ImageView(this).apply {
+            setImageResource(R.drawable.miku_idle); scaleType = ImageView.ScaleType.FIT_CENTER
+            setOnClickListener { heroAnim?.react("happy") }
+        }
+        heroAnim = MikuAnimator(heroImg).also { it.minFrameMs = 33L; it.play("happy") }
         val heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply { text = if (ModelPack.active) (ModelPack.name ?: "Miku") + " Assistant" else "Miku AI Assistant"; setTextColor(Color.WHITE); textSize = 22f; typeface = Typeface.DEFAULT_BOLD })
@@ -428,6 +431,39 @@ class MainActivity : AppCompatActivity() {
         secStatus.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
         secStatus.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
 
+        // Справка
+        val secHelp = section("📖 Справка")
+        val linkColor = th.accent
+        fun linkText(txt: String, link: String, url: String): TextView {
+            val sp = android.text.SpannableString(txt)
+            val start = txt.indexOf(link)
+            if (start >= 0) {
+                val end = start + link.length
+                sp.setSpan(android.text.style.UnderlineSpan(), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sp.setSpan(object : android.text.style.ClickableSpan() {
+                    override fun onClick(w: View) {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        catch (_: Exception) { Toast.makeText(this@MainActivity, url, Toast.LENGTH_LONG).show() }
+                    }
+                    override fun updateDrawState(ds: android.text.TextPaint) {
+                        ds.color = linkColor; ds.isUnderlineText = true
+                    }
+                }, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            return TextView(this).apply {
+                text = sp
+                setTextColor(th.inkDark)
+                textSize = 14f
+                setPadding(4, 6, 4, 6)
+                movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                highlightColor = Color.TRANSPARENT
+            }
+        }
+        secHelp.addView(linkText("Miku AI Assistant", "", ""))
+        secHelp.addView(linkText("Форк от Kostyl Studios", "", ""))
+        secHelp.addView(linkText("Оригинальный проект: https://t.me/mikuaiagent", "Оригинальный проект", "https://t.me/mikuaiagent"))
+        secHelp.addView(linkText("Все права принадлежат https://t.me/Mitsunori_09", "https://t.me/Mitsunori_09", "https://t.me/Mitsunori_09"))
+
         // Обновления
         val secUpd = section("🔄 Обновления")
         val verNow = Updater.currentVersion(this)
@@ -441,7 +477,7 @@ class MainActivity : AppCompatActivity() {
         secUpd.addView(TextView(this).apply { text = "Если версия на GitHub новее, Мику предложит установить APK. С root или Shizuku установка пройдёт сразу; иначе попросит разрешение на установку."; setTextColor(th.inkMid); textSize = 12f; setPadding(6, 10, 0, 0) })
 
         // API & Providers
-        val secApi = section("Нейросеть и API")
+        val secApi = section("🤖 Нейросеть и API")
         var curProv = Providers.byId(pm.provider)
         val urlInput = styledInput("URL (только для «Свой» провайдера)", pm.customUrl)
         val modelInput = styledInput("Модель", pm.modelName)
@@ -509,7 +545,7 @@ class MainActivity : AppCompatActivity() {
         refreshProfiles()
 
         // Personality & Memory
-        val secPersona = section("Характер и память")
+        val secPersona = section("💖 Характер и память")
         val persInput = styledInput("Характер Мику", pm.personality)
         val notesInput = styledInput("Ваши предпочтения / заметки", pm.userNotes)
         secPersona.addView(persInput)
@@ -525,7 +561,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         // Modes & Audio
-        val secModes = section("Режимы, звук и печать")
+        val secModes = section("🎮 Режимы, звук и печать")
         val wModes = listOf("companion" to "Компаньон (только анимации)", "assistant" to "Ассистент (общение + экран)", "agent" to "Агент (полное управление)")
         var wIdx = wModes.indexOfFirst { it.first == pm.workMode }.coerceAtLeast(0)
         secModes.addView(neonBtn("Режим: ${wModes[wIdx].second}", teal) { btn ->
@@ -748,7 +784,7 @@ class MainActivity : AppCompatActivity() {
         secVoice.addView(neonBtn("♻ Вернуть голос Мику", Color.GRAY) { VoiceEngine.reset(this); refreshers.forEach { it() }; Toast.makeText(this, "Встроенный голос вернулся", Toast.LENGTH_SHORT).show() })
 
         // Permissions & Launch
-        val secLaunch = section("Разрешения и запуск")
+        val secLaunch = section("🔐 Разрешения и запуск")
         secLaunch.addView(neonBtn("Разрешить поверх других окон", teal) {
             if (!Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))

@@ -9,7 +9,8 @@ import java.net.URL
 /** Проверка обновлений на GitHub и скачивание APK последнего релиза. */
 object Updater {
     const val REPO = "bogdangotj/MikuAssistantApp"
-    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val API = "https://api.github.com/repos/$REPO/releases?per_page=15"
+    private val VERSION_TAG = Regex("^[vV]?\\d+(\\.\\d+)*$")
 
     data class Release(val version: String, val apkUrl: String, val notes: String)
 
@@ -34,19 +35,30 @@ object Updater {
             if (code == 401 || code == 403) return null to "GitHub не принял токен (код $code)."
             if (code != 200) return null to "GitHub ответил кодом $code."
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val o = JSONObject(body)
-            val tag = o.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-            var url = ""
-            val assets = o.optJSONArray("assets")
-            if (assets != null) for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
-                    url = a.optString("browser_download_url")
-                    break
+            val arr = org.json.JSONArray(body)
+            var best: Release? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (o.optBoolean("draft") || o.optBoolean("prerelease")) continue
+                val rawTag = o.optString("tag_name").trim()
+                // Берём только релизы с числовой версией (v1.0.3), пропускаем служебные теги вроде build-4.
+                if (!VERSION_TAG.matches(rawTag)) continue
+                val tag = rawTag.removePrefix("v").removePrefix("V")
+                var url = ""
+                val assets = o.optJSONArray("assets")
+                if (assets != null) for (j in 0 until assets.length()) {
+                    val a = assets.getJSONObject(j)
+                    if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
+                        url = a.optString("browser_download_url")
+                        break
+                    }
                 }
+                if (url.isBlank()) continue
+                val cand = Release(tag, url, o.optString("body", ""))
+                if (best == null || compareVersions(cand.version, best.version) > 0) best = cand
             }
-            if (tag.isBlank() || url.isBlank()) return null to "В последнем релизе нет APK."
-            Release(tag, url, o.optString("body", "")) to null
+            if (best == null) return null to "Не найдено релиза с APK и версией вида 1.0.3."
+            best to null
         } catch (e: Exception) {
             null to ("Нет связи с GitHub: " + (e.message ?: "ошибка"))
         } finally {
@@ -54,18 +66,26 @@ object Updater {
         }
     }
 
-    /** Сравнение версий по числам: 1.0.10 новее 1.0.2. */
-    fun isNewer(remote: String, current: String): Boolean {
+    /** Сравнение версий по числам: 1.0.10 новее 1.0.2. 0 — версии равны. */
+    fun compareVersions(a: String, b: String): Int {
         fun parts(s: String) = Regex("\\d+").findAll(s).map { it.value.toIntOrNull() ?: 0 }.toList()
-        val a = parts(remote)
-        val b = parts(current)
-        val n = maxOf(a.size, b.size)
+        val pa = parts(a)
+        val pb = parts(b)
+        val n = maxOf(pa.size, pb.size)
         for (i in 0 until n) {
-            val x = a.getOrElse(i) { 0 }
-            val y = b.getOrElse(i) { 0 }
-            if (x != y) return x > y
+            val x = pa.getOrElse(i) { 0 }
+            val y = pb.getOrElse(i) { 0 }
+            if (x != y) return x.compareTo(y)
         }
-        return false
+        return 0
+    }
+
+    /** Строго новее: равные версии не считаются обновлением. */
+    fun isNewer(remote: String, current: String): Boolean {
+        val r = remote.trim().removePrefix("v").removePrefix("V")
+        val c = current.trim().removePrefix("v").removePrefix("V")
+        if (r.equals(c, ignoreCase = true)) return false
+        return compareVersions(r, c) > 0
     }
 
     /** Скачать APK в dest. Возвращает null при успехе, иначе текст ошибки. */
