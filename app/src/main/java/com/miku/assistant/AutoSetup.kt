@@ -94,9 +94,31 @@ object ShizukuShell {
 
     fun hasPermission(): Boolean = AutoSetup.hasShizukuPermission()
 
+    /**
+     * Убирает приставку «adb shell» (и кавычки вокруг всей команды):
+     * через Shizuku команда и так выполняется как shell (uid 2000).
+     */
+    fun normalize(cmd: String): String {
+        var c = cmd.trim()
+        val adb = Regex("^(?:\\S*/)?adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+shell\\s+", RegexOption.IGNORE_CASE)
+        while (true) {
+            val n = c.replaceFirst(adb, "").trim()
+            if (n == c) break
+            c = n
+        }
+        if (c.length >= 2) {
+            val q = c[0]
+            if ((q == '"' || q == '\'') && c.endsWith(q.toString())) {
+                val inner = c.substring(1, c.length - 1).trim()
+                if (inner.isNotEmpty() && !inner.contains(q)) c = inner
+            }
+        }
+        return c
+    }
+
     /** null — команда допустима, иначе причина отказа. */
     fun validate(cmd: String): String? {
-        val c = cmd.trim()
+        val c = normalize(cmd)
         if (c.isBlank()) return "Пустая команда."
         if (c.length > 600) return "Слишком длинная команда."
         if (BANNED.any { it.containsMatchIn(c) }) return "Эту команду нельзя выполнять через Shizuku."
@@ -131,14 +153,33 @@ object ShizukuShell {
     }
 
     /** Выполнить команду от имени оболочки (uid 2000). Возвращает (успех, вывод). */
-    fun exec(cmd: String): Pair<Boolean, String> = try {
+    fun exec(cmd: String): Pair<Boolean, String> {
+      return try {
+        val c = normalize(cmd)
+        if (c.isBlank()) return false to "Пустая команда."
+        val marker = "__MIKU_RC__"
         val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
         m.isAccessible = true
-        val p = m.invoke(null, arrayOf("sh", "-c", "$cmd 2>&1"), null, null) as Process
-        val out = p.inputStream.bufferedReader().readText()
-        val ok = p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0
-        ok to out.trim()
-    } catch (e: Throwable) {
+        // Код возврата берём из самой команды: надёжнее, чем exitValue() у процесса Shizuku.
+        val script = "{ $c ; }; echo \"$marker=\$?\""
+        val p = m.invoke(null, arrayOf("sh", "-c", script), null, null) as Process
+        try { p.outputStream.close() } catch (_: Throwable) {}
+        val outBuf = StringBuilder()
+        val reader = Thread { try { outBuf.append(p.inputStream.bufferedReader().readText()) } catch (_: Throwable) {} }
+        reader.start()
+        val finished = p.waitFor(20, TimeUnit.SECONDS)
+        if (!finished) { try { p.destroy() } catch (_: Throwable) {} }
+        reader.join(1500)
+        val raw = outBuf.toString().trim()
+        val rc = Regex("$marker=(\\d+)").find(raw)?.groupValues?.get(1)?.toIntOrNull()
+        val clean = raw.replace(Regex("\\s*$marker=\\d+\\s*"), "").trim()
+        val ok = when {
+            rc != null -> rc == 0
+            else -> finished && p.exitValue() == 0
+        }
+        ok to clean
+      } catch (e: Throwable) {
         false to ((e.cause ?: e).message ?: "ошибка Shizuku")
+      }
     }
 }

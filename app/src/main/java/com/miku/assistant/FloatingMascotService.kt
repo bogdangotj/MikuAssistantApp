@@ -1016,6 +1016,8 @@ class FloatingMascotService : Service() {
             val okPath = mutableListOf<String>(); var outcome = 0; var lastApp = ""
             if (prefs.workMode == "agent") { showStopButton(); emote("begin", false) }
             var engineTapsLeft = 0; var guardRejects = 0; var engineConsec = 0; var lastEngineMove = ""
+            val doneShizuku = mutableSetOf<String>()
+            val failedShizuku = mutableMapOf<String, Int>()
             try {
                 val acc = AssistantAccessibilityService.instance
                 val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
@@ -1053,10 +1055,21 @@ class FloatingMascotService : Service() {
                         break
                     }
 
+                    // Shizuku: без приставки adb shell; уже успешную команду не выполняем и не спрашиваем снова
+                    val shCmd = if (step.action == "shizuku") ShizukuShell.normalize(step.text) else ""
+                    if (step.action == "shizuku" && shCmd.isNotEmpty()) {
+                        if (doneShizuku.contains(shCmd)) {
+                            showUndertaleSpeech("Эта команда уже выполнена ✅ Повторять не нужно.")
+                            stepHistory.add("shizuku($shCmd) -> уже выполнено успешно раньше; НЕ повторяй её; если цель достигнута — action=\"done\"")
+                            Thread.sleep(300)
+                            continue
+                        }
+                    }
+
                     // Системные действия: работают и без нажатий по экрану
                     if (step.action in PhoneControl.SYSTEM_ACTIONS) {
                         val risky = step.requiresConfirm || step.action in setOf("sms", "dial", "power_menu", "lock_screen") || (step.action == "root" && RootShell.needsConfirm(step.text))
-                        if ((step.action == "shizuku" || (prefs.safeMode && risky)) && !askUserConfirm("${step.action}: ${step.target} ${step.text}", if (step.action == "shizuku") "Разрешить Shizuku-команду?" else "Безопасный режим. Подтвердить?")) {
+                        if ((step.action == "shizuku" || (prefs.safeMode && risky)) && !askUserConfirm("${step.action}: ${step.target} ${if (step.action == "shizuku") shCmd else step.text}", if (step.action == "shizuku") "Разрешить Shizuku-команду?" else "Безопасный режим. Подтвердить?")) {
                             showUndertaleSpeech("Хорошо, отменяю!")
                             break
                         }
@@ -1080,6 +1093,8 @@ class FloatingMascotService : Service() {
                             "shizuku" -> {
                                 val r = runShizuku(step)
                                 if (r.second.isNotBlank()) engineOut = r.second
+                                if (r.first) { doneShizuku.add(shCmd); failedShizuku.remove(shCmd) }
+                                else failedShizuku[shCmd] = (failedShizuku[shCmd] ?: 0) + 1
                                 r.first
                             }
                             "paint_setup" -> denormSetup(step.setupJson, dw, dh)?.let { Painter.parseSetup(it); true } ?: false
@@ -1094,8 +1109,14 @@ class FloatingMascotService : Service() {
                         }
                         if (step.action == "engine") showUndertaleSpeech("♟ " + engineOut.substringBefore(" Если король").take(170))
                         if (step.action != "engine") engineConsec = 0
-                        stepHistory.add("${step.action}(${step.target}) -> executed=$okSys" + if (engineOut.isNotBlank()) (if (step.action == "engine") " | РЕЗУЛЬТАТ ДВИЖКА: $engineOut" else " | РЕЗУЛЬТАТ: $engineOut") else "")
-                        if (!okSys) showUndertaleSpeech("Не получилось выполнить «${step.action}». Возможно, нужно включить Спец. возможности.")
+                        val shNote = if (step.action == "shizuku") (if (okSys) " (команда ВЫПОЛНЕНА успешно — НЕ повторяй её; если цель достигнута, action=\"done\")" else " (команда НЕ выполнена)") else ""
+                        stepHistory.add("${step.action}(${if (step.action == "shizuku") shCmd else step.target}) -> executed=$okSys$shNote" + if (engineOut.isNotBlank()) (if (step.action == "engine") " | РЕЗУЛЬТАТ ДВИЖКА: $engineOut" else " | РЕЗУЛЬТАТ: $engineOut") else "")
+                        if (step.action == "shizuku" && !okSys && (failedShizuku[shCmd] ?: 0) >= 2) {
+                            showUndertaleSpeech("Не получилось выполнить команду, и повтор не помогает. Останавливаюсь.")
+                            outcome = -1
+                            break
+                        }
+                        if (!okSys && step.action != "shizuku") showUndertaleSpeech("Не получилось выполнить «${step.action}». Возможно, нужно включить Спец. возможности.")
                         Thread.sleep(450)
                         continue
                     }
@@ -1382,7 +1403,7 @@ class FloatingMascotService : Service() {
 
     /** ADB/shell-команда через Shizuku. Вызывается только после подтверждения пользователя. */
     private fun runShizuku(step: AgentStep): Pair<Boolean, String> {
-        val cmd = step.text.trim()
+        val cmd = ShizukuShell.normalize(step.text)
         val bad = ShizukuShell.validate(cmd)
         if (bad != null) { showUndertaleSpeech(bad); return false to bad }
         if (!ShizukuShell.ready()) {
