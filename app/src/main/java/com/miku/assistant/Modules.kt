@@ -30,8 +30,26 @@ object Modules {
     } catch (_: Exception) { emptyList() }
 
     fun all(p: PrefsManager): List<M> = builtin + custom(p)
-    fun isOn(p: PrefsManager, id: String) = id in p.modulesInstalled
-    fun setOn(p: PrefsManager, id: String, on: Boolean) { p.modulesInstalled = if (on) p.modulesInstalled + id else p.modulesInstalled - id }
+    fun isInstalled(p: PrefsManager, id: String) = id in p.modulesInstalled
+    fun isOn(p: PrefsManager, id: String) = isInstalled(p, id) && id !in p.modulesDisabled
+    fun setOn(p: PrefsManager, id: String, on: Boolean) {
+        if (on) {
+            p.modulesInstalled = p.modulesInstalled + id
+            p.modulesDisabled = p.modulesDisabled - id
+        } else p.modulesInstalled = p.modulesInstalled - id
+    }
+
+    /** Выключить или снова включить установленный модуль (остаётся в списке). */
+    fun setEnabled(p: PrefsManager, id: String, enabled: Boolean) {
+        p.modulesDisabled = if (enabled) p.modulesDisabled - id else p.modulesDisabled + id
+    }
+
+    /** Удалить модуль из установленных (свой модуль — вместе с его описанием). */
+    fun uninstall(p: PrefsManager, id: String) {
+        val m = all(p).firstOrNull { it.id == id }
+        if (m?.custom == true) removeCustom(p, id) else setOn(p, id, false)
+        p.modulesDisabled = p.modulesDisabled - id
+    }
 
     /** Инструкции установленных модулей для «мозга». */
     fun activePrompt(p: PrefsManager): String {

@@ -111,7 +111,8 @@ class MikuAnimator(private val view: ImageView) {
         val total = a.frames.sumOf { it.ms }.toFloat() / 1000f
         var tt = t
         if (total > 0f) {
-            if (a.loop) tt = t % total
+            // Разовая реакция (overlay) всегда проигрывается один раз и возвращает базовую анимацию
+            if (a.loop && overlayAnim == null) tt = t % total
             else if (t >= total) {
                 if (overlayAnim != null) {
                     val cb = overlayEnd

@@ -66,6 +66,47 @@ object ModulesUi {
         col.addView(TextView(ctx).apply { text = "Модули — это реальные движки: Мику вызывает их сама и делает ход по их расчёту."
             textSize = 13f; setTextColor(th.inkMid); setPadding(0, dp(4f), 0, dp(14f)) })
 
+        val installedBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        fun refreshInstalled() {
+            installedBox.removeAllViews()
+            val installed = Modules.all(prefs).filter { Modules.isInstalled(prefs, it.id) }
+            if (installed.isEmpty()) {
+                installedBox.addView(TextView(ctx).apply {
+                    text = "Пока нет установленных модулей. Нажми «➕ Установить модуль»."
+                    textSize = 13f; setTextColor(th.inkMid); setPadding(dp(2f), dp(4f), 0, dp(4f))
+                })
+            }
+            for (m in installed) {
+                val on = Modules.isOn(prefs, m.id)
+                val card = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = Ui.shape(th.cardFill, th.stroke, 32f, 3)
+                    setPadding(dp(16f), dp(12f), dp(16f), dp(12f))
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10f) }
+                }
+                card.addView(TextView(ctx).apply {
+                    text = (if (on) "✅ " else "⏸ ") + m.title + (if (m.custom) " · свой" else "")
+                    textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(th.inkDark)
+                })
+                card.addView(TextView(ctx).apply {
+                    text = m.desc
+                    textSize = 12f; setTextColor(th.inkMid); setPadding(0, dp(2f), 0, dp(8f))
+                })
+                val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(FxButton.make(ctx, if (on) "⏸ Выключить" else "▶ Включить", th.accent, Ui.tint(th.accent, false), false, false) {
+                    Modules.setEnabled(prefs, m.id, !on)
+                    android.widget.Toast.makeText(ctx, if (on) "Выключен: ${m.title}" else "Включён: ${m.title}", android.widget.Toast.LENGTH_SHORT).show()
+                    refreshInstalled()
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(FxButton.make(ctx, "🗑 Удалить", th.accent2, Ui.tint(th.accent2, true), false, false) {
+                    Modules.uninstall(prefs, m.id)
+                    android.widget.Toast.makeText(ctx, "Удалён: ${m.title}", android.widget.Toast.LENGTH_SHORT).show()
+                    refreshInstalled()
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8f) })
+                card.addView(row)
+                installedBox.addView(card)
+            }
+        }
         fun showInstaller() {
             val list = Modules.all(prefs)
             val labels = list.map { (if (Modules.isOn(prefs, it.id)) "✓ " else "⬇ ") + it.title + "\n" + it.desc } + "📄 Из файла (.json)…"
@@ -81,8 +122,18 @@ object ModulesUi {
                         val warn = if (m.id == "chess" && !Engines.hasStockfish(ctx)) "\n⚠ В этой сборке нет файла Stockfish — собери APK через GitHub Actions (см. README_ENGINE.md)." else ""
                         android.widget.Toast.makeText(ctx, "Установлен: ${m.title}$warn", android.widget.Toast.LENGTH_LONG).show()
                     }
-                }.setNegativeButton("Закрыть", null).show()
+                }.setOnDismissListener { refreshInstalled() }
+                .setNegativeButton("Закрыть", null).show()
         }
+
+        col.addView(TextView(ctx).apply {
+            text = "✅ Установленные модули"
+            textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(th.inkDark)
+            setPadding(0, dp(6f), 0, dp(8f))
+        })
+        col.addView(installedBox)
+        refreshInstalled()
+
         col.addView(FxButton.make(ctx, "➕ Установить модуль", th.accent2, Ui.tint(th.accent2, false), false, true) { showInstaller() }
             .apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) } })
         return ScrollView(ctx).apply { addView(col); isVerticalScrollBarEnabled = false }

@@ -10,6 +10,9 @@ class PrefsManager(context: Context) {
     var modulesInstalled: Set<String>
         get() = prefs.getStringSet("modules_on", emptySet())?.toSet() ?: emptySet()
         set(v) = prefs.edit().putStringSet("modules_on", v).apply()
+    var modulesDisabled: Set<String>
+        get() = prefs.getStringSet("modules_off", emptySet())?.toSet() ?: emptySet()
+        set(v) = prefs.edit().putStringSet("modules_off", v).apply()
     var customModules: String
         get() = prefs.getString("modules_custom", "[]") ?: "[]"
         set(v) = prefs.edit().putString("modules_custom", v).apply()

@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
 
-    override fun onResume() { super.onResume(); heroAnim?.play("happy"); heroAnim?.start(); refreshers.forEach { it() } }
+    override fun onResume() { super.onResume(); heroAnim?.play("idle"); heroAnim?.start(); refreshers.forEach { it() } }
     private fun teachDialog() {
         val app = android.widget.EditText(this).apply { hint = "Приложение (можно оставить пустым)"; setSingleLine() }
         val rule = android.widget.EditText(this).apply { hint = "Правило: что и как делать" }
@@ -400,7 +400,7 @@ class MainActivity : AppCompatActivity() {
             setImageResource(R.drawable.miku_idle); scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { heroAnim?.react("happy") }
         }
-        heroAnim = MikuAnimator(heroImg).also { it.minFrameMs = 33L; it.play("happy") }
+        heroAnim = MikuAnimator(heroImg).also { it.minFrameMs = 33L; it.play("idle") }
         val heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply { text = if (ModelPack.active) (ModelPack.name ?: "Miku") + " Assistant" else "Miku AI Assistant"; setTextColor(Color.WHITE); textSize = 22f; typeface = Typeface.DEFAULT_BOLD })
@@ -433,7 +433,8 @@ class MainActivity : AppCompatActivity() {
 
         // Справка
         val secHelp = section("📖 Справка")
-        val linkColor = th.accent
+        val linkColor = Color.parseColor("#0B4FD1")
+        val helpText = Color.parseColor("#0B1B2B")
         fun linkText(txt: String, link: String, url: String): TextView {
             val sp = android.text.SpannableString(txt)
             val start = txt.indexOf(link)
@@ -452,7 +453,7 @@ class MainActivity : AppCompatActivity() {
             }
             return TextView(this).apply {
                 text = sp
-                setTextColor(th.inkDark)
+                setTextColor(helpText)
                 textSize = 14f
                 setPadding(4, 6, 4, 6)
                 movementMethod = android.text.method.LinkMovementMethod.getInstance()
@@ -461,7 +462,7 @@ class MainActivity : AppCompatActivity() {
         }
         secHelp.addView(linkText("Miku AI Assistant", "", ""))
         secHelp.addView(linkText("Форк от Kostyl Studios", "", ""))
-        secHelp.addView(linkText("Оригинальный проект: https://t.me/mikuaiagent", "Оригинальный проект", "https://t.me/mikuaiagent"))
+        secHelp.addView(linkText("Оригинальный проект: https://t.me/mikuaiagent", "https://t.me/mikuaiagent", "https://t.me/mikuaiagent"))
         secHelp.addView(linkText("Все права принадлежат https://t.me/Mitsunori_09", "https://t.me/Mitsunori_09", "https://t.me/Mitsunori_09"))
 
         // Обновления
