@@ -55,6 +55,14 @@
 
         <activity android:name=".ProfileActivity" android:exported="false" android:label="Профиль Мику" />
 
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <service
             android:name=".MikuNotificationListener"
             android:exported="true"

@@ -19,13 +19,27 @@ class RadialMenu(ctx: Context, private val items: List<Item>, private val center
     class Item(val ic: Ic, val label: String, val action: () -> Unit)
 
     companion object {
-        fun sizePx(ctx: Context): Int { val m = ctx.resources.displayMetrics; return min(m.widthPixels * 0.96f, 380f * m.density).toInt() }
+        /** Во сколько радиусов кнопки укладывается кольцо: кнопки не налезают друг на друга и не оставляют лишней пустоты. */
+        private fun ringFactor(n: Int): Float {
+            val fit = 1.04f / (2f * sin(PI / max(3, n).toDouble()).toFloat())
+            return max(2.15f, fit)
+        }
+
+        /** Компактный размер окна: ровно под кольцо кнопок, но не больше 82% ширины и половины высоты экрана. */
+        fun sizePx(ctx: Context, n: Int): Int {
+            val m = ctx.resources.displayMetrics
+            val b = 48f * m.density
+            val want = (2f * ringFactor(n) + 1f) * b + 10f * m.density
+            return min(want, min(m.widthPixels * 0.82f, m.heightPixels * 0.5f)).toInt()
+        }
     }
 
     private val d = ctx.resources.displayMetrics.density
-    private val S = sizePx(ctx)
-    private val b = S * 0.155f
-    private val R = S / 2f - b / 2f - 6f * d
+    private val S = sizePx(ctx, items.size)
+    private val k = ringFactor(items.size)
+    private val b = (S - 10f * d) / (2f * k + 1f)
+    private val R = k * b
+    private val centerD = b * 1.75f
     private var t = 0f
     private var running = false
     private var last = 0L
@@ -45,9 +59,9 @@ class RadialMenu(ctx: Context, private val items: List<Item>, private val center
             ringP.strokeWidth = 1.6f * d; ringP.color = Theme.alpha(accent2, 0x70)
             ringP.pathEffect = DashPathEffect(floatArrayOf(7f * d, 9f * d), t * 40f * d)
             c.drawCircle(cx, cy, R - b * 0.72f, ringP); ringP.pathEffect = null
-            // имя агента
+            // имя агента под центральной кнопкой
             txt.textSize = 13f * d; txt.color = Theme.alpha(Color.WHITE, 230)
-            c.drawText(title, cx, cy + b * 1.32f, txt)
+            c.drawText(title, cx, cy + centerD / 2f + 13f * d, txt)
             super.dispatchDraw(c)
         }
     }.apply { setWillNotDraw(false) }
@@ -77,8 +91,8 @@ class RadialMenu(ctx: Context, private val items: List<Item>, private val center
             bt.translationX = S / 2f - b / 2f - x; bt.translationY = S / 2f - b / 2f - y
             bt.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setStartDelay(40L + i * 28L).setDuration(460).setInterpolator(OvershootInterpolator(1.7f)).start()
         }
-        val cb = Btn(ctx, center, (b * 1.3f).toInt(), accent2, accent, dark) { dismissAnd(center.action) }
-        frame.addView(cb, FrameLayout.LayoutParams((b * 1.3f).toInt(), (b * 1.3f).toInt(), Gravity.CENTER))
+        val cb = Btn(ctx, center, centerD.toInt(), accent2, accent, dark) { dismissAnd(center.action) }
+        frame.addView(cb, FrameLayout.LayoutParams(centerD.toInt(), centerD.toInt(), Gravity.CENTER))
         btns.add(cb)
         cb.scaleX = 0f; cb.scaleY = 0f; cb.animate().scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(OvershootInterpolator(2.4f)).start()
     }

@@ -884,7 +884,7 @@ class FloatingMascotService : Service() {
         )
         val center = mk(Ic.PLAY, "Команда") { dismissPanel(); showCommandBar() }
         val menu = RadialMenu(this, items, center, th.accent, th.accent2, th.heroFill or 0xFF000000.toInt(), modelTitle())
-        val S = RadialMenu.sizePx(this)
+        val S = RadialMenu.sizePx(this, items.size)
         val m = resources.displayMetrics
         val mc = mascotParams.x + curSize() / 2; val my = mascotParams.y + curSize() / 2
         val pp = WindowManager.LayoutParams(S, S, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {

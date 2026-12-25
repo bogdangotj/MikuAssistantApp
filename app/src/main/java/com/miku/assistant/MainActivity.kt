@@ -30,6 +30,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import rikka.shizuku.Shizuku
 
 class MainActivity : AppCompatActivity() {
 
@@ -76,7 +77,51 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Throwable) { Toast.makeText(this, "Не удалось сохранить", Toast.LENGTH_LONG).show() }
     }
     private var demoSpeaker: UndertaleSpeaker? = null
-    override fun onDestroy() { super.onDestroy(); demoSpeaker?.shutdown() }
+
+    private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode == AutoSetup.SHIZUKU_REQUEST_CODE) {
+            if (grantResult == PackageManager.PERMISSION_GRANTED) runAutoSetup(true)
+            else Toast.makeText(this, "Shizuku не дал разрешение", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy(); demoSpeaker?.shutdown()
+        try { Shizuku.removeRequestPermissionResultListener(shizukuPermListener) } catch (_: Throwable) {}
+    }
+
+    /** Автонастройка: разрешения выдаёт root или Shizuku (ADB). Команды идут в фоне, итог — в диалоге. */
+    private fun runAutoSetup(shizuku: Boolean) {
+        val title = if (shizuku) "Автонастройка с Shizuku" else "Автонастройка с root"
+        val dlg = AlertDialog.Builder(this).setTitle(title).setMessage("Выдаю разрешения…").setCancelable(false).show()
+        Thread {
+            val res = if (shizuku) AutoSetup.runShizuku() else AutoSetup.runRoot()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                dlg.dismiss()
+                if (!shizuku && res.ok) PrefsManager(this).rootEnabled = true
+                AlertDialog.Builder(this).setTitle(if (res.ok) "$title: готово" else "$title: не всё получилось")
+                    .setMessage(res.lines.joinToString("\n") + if (res.ok) "\n\nГотово! Мику может работать." else "\n\nПроверь, что телефон рутован или Shizuku запущен.")
+                    .setPositiveButton("Ок") { _, _ -> refreshers.forEach { it() } }.show()
+            }
+        }.start()
+    }
+
+    private fun startShizukuAutoSetup() {
+        if (!AutoSetup.shizukuReady()) {
+            AlertDialog.Builder(this).setTitle("Shizuku не запущен")
+                .setMessage("Установи приложение Shizuku и запусти его (через ADB или root). Потом нажми кнопку снова.\n\nЕсли Shizuku нет — используй «Автонастройка с root» на рутованном телефоне.")
+                .setPositiveButton("Ок", null).show()
+            return
+        }
+        if (AutoSetup.hasShizukuPermission()) { runAutoSetup(true); return }
+        try {
+            Shizuku.addRequestPermissionResultListener(shizukuPermListener)
+            Shizuku.requestPermission(AutoSetup.SHIZUKU_REQUEST_CODE)
+        } catch (e: Throwable) {
+            Toast.makeText(this, "Не удалось запросить доступ Shizuku: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val saveTemplate = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) try {
@@ -229,6 +274,8 @@ class MainActivity : AppCompatActivity() {
         statusBtn("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         statusBtn("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
         statusBtn("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе 1 ниже", Toast.LENGTH_SHORT).show() }
+        root.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
+        root.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
 
         // 1. API & Providers
         root.addView(header("1. Нейросеть и API"))

@@ -1,0 +1,85 @@
+package com.miku.assistant
+
+import android.content.pm.PackageManager
+import rikka.shizuku.Shizuku
+import java.util.concurrent.TimeUnit
+
+/**
+ * Автонастройка: через root или Shizuku (ADB-доступ) сама выдаёт приложению все нужные разрешения:
+ * микрофон, камеру, «поверх окон», захват звука экрана, уведомления, спец. возможности и снимает
+ * ограничения батареи. Ничего не делает без root/Shizuku — только показывает ошибку.
+ */
+object AutoSetup {
+    const val PKG = "com.miku.assistant"
+    const val SHIZUKU_REQUEST_CODE = 4242
+
+    data class Result(val ok: Boolean, val lines: List<String>)
+
+    private val labels = listOf(
+        "Микрофон",
+        "Камера",
+        "Поверх окон",
+        "Захват звука экрана",
+        "Батарея без ограничений",
+        "Доступ к уведомлениям",
+        "Спец. возможности (управление и зрение)"
+    )
+
+    private val commands = listOf(
+        "pm grant $PKG android.permission.RECORD_AUDIO",
+        "pm grant $PKG android.permission.CAMERA",
+        "appops set $PKG SYSTEM_ALERT_WINDOW allow",
+        "appops set $PKG PROJECT_MEDIA allow",
+        "dumpsys deviceidle whitelist +$PKG",
+        "cmd notification allow_listener $PKG/.MikuNotificationListener || { cur=\$(settings get secure enabled_notification_listeners); [ \"\$cur\" = null ] && cur=; case \":\$cur:\" in *:$PKG/.MikuNotificationListener:*) ;; *) settings put secure enabled_notification_listeners \"\${cur:+\$cur:}$PKG/.MikuNotificationListener\";; esac; }",
+        "cur=\$(settings get secure enabled_accessibility_services); [ \"\$cur\" = null ] && cur=; case \":\$cur:\" in *:$PKG/.AssistantAccessibilityService:*) ;; *) settings put secure enabled_accessibility_services \"\${cur:+\$cur:}$PKG/.AssistantAccessibilityService\";; esac; settings put secure accessibility_enabled 1"
+    )
+
+    /** Необязательный root: каждая команда выполняется через su. */
+    fun runRoot(): Result {
+        if (!RootShell.available()) return Result(false, listOf("❌ Root на телефоне не найден."))
+        return runAll { cmd -> exec("su", cmd) }
+    }
+
+    fun shizukuReady(): Boolean = try { Shizuku.pingBinder() } catch (_: Throwable) { false }
+
+    fun hasShizukuPermission(): Boolean = try {
+        shizukuReady() && (Shizuku.isPreV11() || Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED)
+    } catch (_: Throwable) { false }
+
+    /** Shizuku (ADB, uid 2000): команды выполняются от имени оболочки через внутренний newProcess. */
+    fun runShizuku(): Result {
+        if (!shizukuReady()) return Result(false, listOf("❌ Shizuku не запущен."))
+        if (!hasShizukuPermission()) return Result(false, listOf("❌ Нет разрешения Shizuku."))
+        return runAll { cmd -> execShizuku(cmd) }
+    }
+
+    private fun execShizuku(cmd: String): Pair<Boolean, String> = try {
+        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+        m.isAccessible = true
+        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+        val out = p.inputStream.bufferedReader().readText()
+        val ok = p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0
+        ok to out.trim()
+    } catch (e: Throwable) {
+        false to ((e.cause ?: e).message ?: "ошибка Shizuku")
+    }
+
+    private fun exec(shell: String, cmd: String): Pair<Boolean, String> = try {
+        val p = ProcessBuilder(shell, "-c", cmd).redirectErrorStream(true).start()
+        val out = p.inputStream.bufferedReader().readText()
+        val ok = p.waitFor(15, TimeUnit.SECONDS) && p.exitValue() == 0
+        ok to out.trim()
+    } catch (e: Exception) { false to (e.message ?: "ошибка") }
+
+    private fun runAll(exec: (String) -> Pair<Boolean, String>): Result {
+        val lines = ArrayList<String>()
+        var allOk = true
+        commands.forEachIndexed { i, cmd ->
+            val (ok, out) = exec(cmd)
+            if (!ok) allOk = false
+            lines.add((if (ok) "✅ " else "❌ ") + labels.getOrElse(i) { cmd } + (if (!ok && out.isNotBlank()) " — " + out.lines().last().take(120) else ""))
+        }
+        return Result(allOk, lines)
+    }
+}
