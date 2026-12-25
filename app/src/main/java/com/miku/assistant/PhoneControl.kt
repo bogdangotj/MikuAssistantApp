@@ -1,6 +1,10 @@
 package com.miku.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.SearchManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -8,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.KeyEvent
@@ -19,8 +24,39 @@ object PhoneControl {
         "notifications", "quick_settings", "recents", "lock_screen", "screenshot", "power_menu",
         "volume_up", "volume_down", "mute", "media_play_pause", "media_next", "media_prev",
         "set_alarm", "set_timer", "open_url", "web_search", "dial", "sms", "settings", "copy",
-        "read_notifications", "wait", "root", "shizuku", "paint_setup", "trace", "game_setup", "engine"
+        "read_notifications", "notify", "wait", "root", "shizuku", "paint_setup", "trace", "game_setup", "engine"
     )
+
+    /** Уведомление от Мику можно отправить не чаще одного раза в минуту. */
+    private const val NOTIFY_COOLDOWN_MS = 60_000L
+    @Volatile private var lastNotifyAt = 0L
+
+    /** @return true, если уведомление отправлено; false — если текст пуст, рано (лимит 1/мин) или нет разрешения. */
+    fun sendNotification(ctx: Context, text: String): Boolean {
+        val msg = text.trim()
+        if (msg.isEmpty()) return false
+        if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        val now = System.currentTimeMillis()
+        synchronized(this) {
+            if (now - lastNotifyAt < NOTIFY_COOLDOWN_MS) return false
+            lastNotifyAt = now
+        }
+        return try {
+            val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            mgr.createNotificationChannel(NotificationChannel("miku_text", "Сообщения Мику", NotificationManager.IMPORTANCE_DEFAULT))
+            val pi = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val n = Notification.Builder(ctx, "miku_text")
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(Theme.agentName())
+                .setContentText(msg)
+                .setStyle(Notification.BigTextStyle().bigText(msg))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            mgr.notify(301, n)
+            true
+        } catch (_: Throwable) { false }
+    }
 
     private fun launch(ctx: Context, i: Intent): Boolean = try {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); ctx.startActivity(i); true
@@ -96,6 +132,7 @@ object PhoneControl {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("miku", step.text)); true
             }
+            "notify" -> sendNotification(ctx, step.text)
             "wait" -> { Thread.sleep((if (step.amount > 0) step.amount else 1000).coerceIn(200, 8000).toLong()); true }
             else -> false
         }

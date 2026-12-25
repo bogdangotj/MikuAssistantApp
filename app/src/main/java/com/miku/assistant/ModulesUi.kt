@@ -86,11 +86,11 @@ object ModulesUi {
                 }
                 card.addView(TextView(ctx).apply {
                     text = (if (on) "✅ " else "⏸ ") + m.title + (if (m.custom) " · свой" else "")
-                    textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(th.inkDark)
+                    textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
                 })
                 card.addView(TextView(ctx).apply {
                     text = m.desc
-                    textSize = 12f; setTextColor(th.inkMid); setPadding(0, dp(2f), 0, dp(8f))
+                    textSize = 12.5f; setTextColor(Theme.alpha(Color.WHITE, 0xD8)); setPadding(0, dp(4f), 0, dp(8f))
                 })
                 val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(FxButton.make(ctx, if (on) "⏸ Выключить" else "▶ Включить", th.accent, Ui.tint(th.accent, false), false, false) {

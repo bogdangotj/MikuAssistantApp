@@ -417,20 +417,6 @@ class MainActivity : AppCompatActivity() {
         root.addView(hero)
         root.addView(neonBtn("🪪 Профиль Мику и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
 
-        // Статус разрешений (нажми, чтобы исправить)
-        val secStatus = section("📊 Статус", startExpanded = true)
-        fun statusBtn(label: String, ok: () -> Boolean, fix: () -> Unit) {
-            val b = neonBtn(label, teal) { fix() }
-            refreshers.add { b.text = (if (ok()) "✅ " else "⚠️ ") + label + (if (ok()) "" else " — нажми, чтобы включить") }
-            secStatus.addView(b)
-        }
-        statusBtn("Поверх окон", { Settings.canDrawOverlays(this) }) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        statusBtn("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        statusBtn("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
-        statusBtn("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе ниже", Toast.LENGTH_SHORT).show() }
-        secStatus.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
-        secStatus.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
-
         // Справка
         val secHelp = section("📖 Справка")
         val linkColor = Color.parseColor("#0B4FD1")
@@ -784,18 +770,22 @@ class MainActivity : AppCompatActivity() {
         secVoice.addView(neonBtn("💾 Сохранить шаблон голоса", teal) { saveVoiceTemplate.launch("my_miku_voice.json") })
         secVoice.addView(neonBtn("♻ Вернуть голос Мику", Color.GRAY) { VoiceEngine.reset(this); refreshers.forEach { it() }; Toast.makeText(this, "Встроенный голос вернулся", Toast.LENGTH_SHORT).show() })
 
-        // Permissions & Launch
-        val secLaunch = section("🔐 Разрешения и запуск")
-        secLaunch.addView(neonBtn("Разрешить поверх других окон", teal) {
-            if (!Settings.canDrawOverlays(this)) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } else {
-                Toast.makeText(this, "Уже разрешено", Toast.LENGTH_SHORT).show()
-            }
-        })
-        secLaunch.addView(neonBtn("Специальные возможности (управление экраном)", teal) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
+        // Permissions (нажми, чтобы включить)
+        val secLaunch = section("🔐 Разрешения")
+        fun statusBtn(label: String, ok: () -> Boolean, fix: () -> Unit) {
+            val b = neonBtn(label, teal) { fix() }
+            refreshers.add { b.text = (if (ok()) "✅ " else "⚠️ ") + label + (if (ok()) "" else " — нажми, чтобы включить") }
+            secLaunch.addView(b)
+        }
+        statusBtn("Поверх окон", { Settings.canDrawOverlays(this) }) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        statusBtn("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        statusBtn("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+        statusBtn("Уведомления Мику (Android 13+)", { Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }) {
+            if (Build.VERSION.SDK_INT >= 33) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
+        }
+        statusBtn("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе ниже", Toast.LENGTH_SHORT).show() }
+        secLaunch.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
+        secLaunch.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
         secLaunch.addView(neonBtn("Разрешить камеру (чтобы Мику видела мир)", teal) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 102)
