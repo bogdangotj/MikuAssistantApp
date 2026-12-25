@@ -57,6 +57,12 @@
 
         <activity android:name=".ProfileActivity" android:exported="false" android:label="Профиль Мику" />
 
+        <activity
+            android:name=".ChatActivity"
+            android:exported="false"
+            android:label="Чат с Мику"
+            android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

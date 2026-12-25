@@ -439,6 +439,7 @@ class MainActivity : AppCompatActivity() {
             addView(heroText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 20 })
         }
         root.addView(hero)
+        root.addView(neonBtn("💬 Чат с Мику", teal) { startActivity(Intent(this, ChatActivity::class.java)) })
         root.addView(neonBtn("🪪 Профиль Мику и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
 
         // Вызов Мику — всегда сверху, вне разделов

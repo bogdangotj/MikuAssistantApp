@@ -1066,6 +1066,19 @@ class FloatingMascotService : Service() {
                         }
                     }
 
+                    // Уведомления Мику — только встроенные, без Shizuku/root, даже если модель выбрала shell-команду
+                    if (step.action == "shizuku" || step.action == "root") {
+                        val rawCmd = if (step.action == "shizuku") shCmd else step.text
+                        val notifText = PhoneControl.extractNotifyText(rawCmd)
+                        if (notifText != null) {
+                            val okN = PhoneControl.sendNotification(this, notifText)
+                            stepHistory.add("notify(text=\"$notifText\") -> executed=$okN (встроенное уведомление приложения, без Shizuku/root)")
+                            showUndertaleSpeech(if (okN) "Отправила уведомление! 🔔" else "Не получилось отправить уведомление: проверь разрешение «Уведомления Мику» или подожди минуту.")
+                            Thread.sleep(300)
+                            continue
+                        }
+                    }
+
                     // Системные действия: работают и без нажатий по экрану
                     if (step.action in PhoneControl.SYSTEM_ACTIONS) {
                         val risky = step.requiresConfirm || step.action in setOf("sms", "dial", "power_menu", "lock_screen") || (step.action == "root" && RootShell.needsConfirm(step.text))

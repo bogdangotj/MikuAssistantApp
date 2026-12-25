@@ -166,4 +166,28 @@ class PrefsManager(context: Context) {
     fun clearHistory() {
         prefs.edit().putString("chat_history", "[]").apply()
     }
+
+    /** История вкладки «Чат с Мику»: пары (role, text), role = user | miku. */
+    fun getChatLog(): List<Pair<String, String>> {
+        val raw = prefs.getString("chat_log", "[]") ?: "[]"
+        val arr = JSONArray(raw)
+        val list = mutableListOf<Pair<String, String>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            list.add(o.optString("role") to o.optString("text"))
+        }
+        return list
+    }
+
+    fun appendChat(role: String, text: String) {
+        val list = getChatLog().toMutableList()
+        list.add(role to text)
+        val arr = JSONArray()
+        for ((r, t) in list.takeLast(200)) arr.put(JSONObject().put("role", r).put("text", t))
+        prefs.edit().putString("chat_log", arr.toString()).apply()
+    }
+
+    fun clearChat() {
+        prefs.edit().putString("chat_log", "[]").apply()
+    }
 }

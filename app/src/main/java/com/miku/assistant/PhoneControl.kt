@@ -27,6 +27,14 @@ object PhoneControl {
         "read_notifications", "notify", "wait", "root", "shizuku", "paint_setup", "trace", "game_setup", "engine"
     )
 
+    /** Если shell-команда пытается показать уведомление (cmd notification post ...), вернуть его текст. */
+    fun extractNotifyText(cmd: String): String? {
+        if (!Regex("notification\\s+post", RegexOption.IGNORE_CASE).containsMatchIn(cmd)) return null
+        val single = Regex("'([^']*)'").findAll(cmd).map { it.groupValues[1] }.filter { it.isNotBlank() }.toList()
+        val picked = single.lastOrNull() ?: Regex("\\\"([^\"]*)\\\"").findAll(cmd).map { it.groupValues[1] }.filter { it.isNotBlank() }.lastOrNull()
+        return picked?.take(400) ?: "Готово!"
+    }
+
     /** Уведомление от Мику можно отправить не чаще одного раза в минуту. */
     private const val NOTIFY_COOLDOWN_MS = 60_000L
     @Volatile private var lastNotifyAt = 0L

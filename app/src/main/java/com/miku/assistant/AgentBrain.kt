@@ -129,6 +129,30 @@ object AgentBrain {
         }
     }
 
+    /** Обычный чат с Мику (без действий и скриншотов): история + ответ с Markdown. */
+    fun chatReply(prefs: PrefsManager, history: List<Pair<String, String>>, userText: String): String {
+        if (prefs.apiKey.isBlank()) return "Ой, ты ещё не вписал API-ключ в настройках! Загляни в раздел «Нейросеть и API»."
+        val histText = history.takeLast(prefs.contextTurns).joinToString("\n") { (r, t) ->
+            (if (r == "user") "Пользователь" else "Мику") + ": " + t.take(2000)
+        }
+        val prompt = """
+            ${prefs.personality}
+            Ты общаешься с пользователем в чате приложения. Отвечай живо и по делу на русском.\n            Можно использовать Markdown: **жирный**, *курсив*, `код` и блоки кода в тройных обратных кавычках с языком.\n            Диалог (старые сверху):
+            $histText
+            Пользователь: $userText
+        """.trimIndent()
+        return try {
+            callModel(prefs, prompt, null, expectJson = false).trim().ifBlank { "…" }
+        } catch (e: Exception) {
+            val m = e.message.orEmpty()
+            when {
+                m.contains("503") || m.contains("429") -> "Серверы сейчас перегружены. Попробуй через пару секунд!"
+                m.contains("HTTP 401") || m.contains("HTTP 403") -> "API-ключ не подошёл или сервис заблокирован в регионе."
+                else -> "Ошибка ответа ИИ: ${m.take(120).ifBlank { "нет связи" }}"
+            }
+        }
+    }
+
     private val NEGATION = Regex("(?iu)(?:^|[\\s,.;!?])((?:без|никаких|кроме)\\s+[^,.;!?\\n]{2,40}|не\\s+(?:рисуй|делай|используй|добавляй|трогай|нажимай|открывай|удаляй|пиши|меняй|ставь|включай|выключай|закрывай|отправляй|звони|покупай|заливай|штрихуй|обводи)[^,.;!?\\n]{0,40}|нельзя\\s+[^,.;!?\\n]{2,40})")
 
     private fun constraints(goal: String): String {
@@ -190,13 +214,13 @@ object AgentBrain {
             • Мультитач и реальное время: sequence(steps=[{"t":"tap","x":0,"y":0},{"t":"swipe","x":0,"y":0,"x2":0,"y2":0,"ms":200},{"t":"hold","x":0,"y":0,"ms":500},{"t":"multi","f":[[x,y,x2,y2],[x,y,x2,y2]],"ms":250},{"t":"wait","ms":300}]) — до 40 касаний подряд БЕЗ повторного скриншота; "multi" — несколько пальцев одновременно (два больших пальца в игре, жесты). Для игр ставь "realtime": true — тогда следующий шаг придёт быстро и с лёгким скриншотом.
             • Экран: click(element_id|x,y|target), long_press(x,y,amount=мс), double_tap(x,y), tap_seq(points=[[x,y],...] — серия нажатий: шахматы «откуда→куда», коды, клавиатуры), drag(x,y→x2,y2,amount=мс — перетаскивание фигур/ползунков), swipe(x,y→x2,y2), pinch_in/pinch_out(x,y), draw(strokes), type(target,text), scroll_down, scroll_up, back, home, open_app(target)
             • Система БЕЗ экрана: notifications, quick_settings, recents, lock_screen, screenshot, power_menu, volume_up/volume_down(amount=шагов), mute, media_play_pause, media_next, media_prev, set_alarm(text="ЧЧ:ММ", target=название), set_timer(amount=секунд), open_url(text), web_search(text), dial(target=номер), sms(target=номер,text), settings(target=wifi|bluetooth|volume|display|battery|apps|location|airplane), copy(text), read_notifications, notify(text="свой текст уведомления"), torch_on, torch_off, scan_phone, wait(amount=мс)
-            • notify(text="...") — отправить пользователю уведомление от Мику с собственным текстом (например, когда задача выполнена). Не чаще 1 раза в минуту.
+            • notify(text="...") — отправить пользователю уведомление от Мику с собственным текстом (например, когда задача выполнена). Это ВСТРОЕННОЕ системное уведомление приложения: используй ТОЛЬКО action="notify", НИКОГДА не shizuku и не root (никаких «cmd notification post», am start и т.п.) и без подтверждения. Не чаще 1 раза в минуту.
             • Художник: paint_setup(setup={"canvas":[l,t,r,b],"palette":[{"c":"#RRGGBB","x":0,"y":0}],"tools":{"pen":{"x":0,"y":0},"brush":{},"fill":{},"eraser":{},"undo":{}},"sizes":{"small":{"x":0,"y":0},"medium":{},"large":{}}}) — ОДИН раз найди на экране холст, цвета палитры, инструменты и размеры кисти. Затем paint(layers=[{"tool":"pen|brush|fill|eraser","color":"#RRGGBB","size":"small|medium|large","shapes":[...],"strokes":[[[x,y],...]],"fill_points":[[x,y],...]}]) — слои идут подряд (КАЖДЫЙ слой обязан содержать shapes или strokes — иначе ничего не нарисуется; не отправляй слои только с цветом): приложение само выбирает инструмент, размер и ближайший цвет палитры. Координаты внутри layers — 0..1000 ВНУТРИ холста. Порядок: контур (pen) → заливка (fill с fill_points внутри замкнутых областей) → тени и блики (shapes с "fill":true,"angle":45,"cross":true) → детали. Фигуры: circle, ellipse, rect, polygon, line, polyline, curve, bezier, arc, star(points), heart(size), spiral(turns), wave(w,amp,cycles).
             ${ArtKit.GUIDE}
             • Ограничения пользователя в рисовании выполняй буквально: «без штриховки» — не ставь fill:true, angle и cross в shapes, заливай слоем tool=fill с fill_points; «без контура» — не делай pen-контур; «без заливки» — только линии.
             • Игры: game_setup(setup={"joystick":{"x":0,"y":0,"r":0},"buttons":{"A":{"x":0,"y":0},"JUMP":{"x":0,"y":0}}}) — запомни экранные стик и кнопки. Потом sequence с шагами {"t":"move","dir":"left|right|up|down|up_left|up_right|down_left|down_right","ms":1500} (стик удерживается), {"t":"press","name":"A","ms":300} (удержание кнопки до 10 с), {"t":"timeline","f":[[x,y,x2,y2,startMs,durMs],...]} — несколько пальцев одновременно, у каждого свой старт и длительность (например, стик держится, пока другой палец прыгает и стреляет). Ходи в играх короткими шагами, после каждого смотри результат.
             • root(text="input swipe 500 1500 500 500 3000") — ТОЛЬКО если пользователь включил root-режим. Разрешены: input tap/swipe/keyevent/text, svc wifi|data|bluetooth|nfc enable|disable, am start / am force-stop <пакет>, cmd statusbar expand-notifications|collapse, media dispatch.
-            • shizuku(text="shell-команда") — выполнить shell/ADB-команду через Shizuku (ADB-доступ, uid 2000), если Shizuku включён. Каждая команда выполняется ТОЛЬКО после подтверждения пользователя во всплывающем окне. Пиши команду БЕЗ приставки «adb shell» (и без «su -c»): Shizuku сам выполняет её как shell. Примеры: pm grant <пакет> <разрешение>, appops set <пакет> <оп> allow, settings put ..., input tap/swipe/keyevent/text, am start ..., cmd ..., dumpsys .... Не используй для удаления данных, сброса и перезагрузки. Если в истории шагов команда уже выполнена успешно (executed=true) — НЕ повторяй её: если результат достигнут, сделай action="done".
+            • shizuku(text="shell-команда") — выполнить shell/ADB-команду через Shizuku (ADB-доступ, uid 2000), если Shizuku включён. Для уведомлений НЕ используй (для них есть notify). Каждая команда выполняется ТОЛЬКО после подтверждения пользователя во всплывающем окне. Пиши команду БЕЗ приставки «adb shell» (и без «su -c»): Shizuku сам выполняет её как shell. Примеры: pm grant <пакет> <разрешение>, appops set <пакет> <оп> allow, settings put ..., input tap/swipe/keyevent/text, am start ..., cmd ..., dumpsys .... Не используй для удаления данных, сброса и перезагрузки. Если в истории шагов команда уже выполнена успешно (executed=true) — НЕ повторяй её: если результат достигнут, сделай action="done".
             • Диалог: ask (вопрос пользователю), done (завершить)
             Предпочитай системные действия нажатиям по экрану: если задачу можно выполнить без тыканья (громкость, будильник, ссылка, звонок) — делай так.
 
