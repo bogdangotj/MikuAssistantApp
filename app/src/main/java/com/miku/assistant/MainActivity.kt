@@ -24,6 +24,7 @@ import android.content.Context
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -155,6 +156,25 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
+    /** Окно с горизонтальным прогресс-баром: (диалог, текст, бар). */
+    private fun showProgress(title: String): Triple<MikuDialog, TextView, ProgressBar> {
+        val th = Theme.compute()
+        val tv = TextView(this).apply { text = "…"; setTextColor(Color.parseColor("#E2EEF2")); textSize = 14f }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; progress = 0; isIndeterminate = false
+            progressTintList = android.content.res.ColorStateList.valueOf(th.accent)
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(tv)
+            addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 28 })
+        }
+        val dlg = MikuDialog.Builder(this).setTitle(title).setView(box).setCancelable(false).show()
+        return Triple(dlg, tv, bar)
+    }
+
+    private fun fmtBytes(b: Long): String = if (b >= 1048576L) String.format(java.util.Locale.US, "%.1f МБ", b / 1048576.0) else "${b / 1024} КБ"
+
     private fun downloadAndInstall(rel: Updater.Release, token: String) {
         val apk = File(cacheDir, "update.apk")
         val verFile = File(cacheDir, "update.version")
@@ -163,11 +183,27 @@ class MainActivity : AppCompatActivity() {
             startSmartInstall(apk)
             return
         }
-        val dlg = MikuDialog.Builder(this).setTitle("Загрузка обновления").setMessage("Скачиваю APK ${rel.version}…").setCancelable(false).show()
+        val (dlg, tv, bar) = showProgress("Загрузка обновления")
+        val ui = Handler(Looper.getMainLooper())
+        var lastUi = 0L
+        fun show(msg: String, fraction: Float) {
+            val now = System.currentTimeMillis()
+            if (now - lastUi < 100 && fraction < 1f) return
+            lastUi = now
+            ui.post {
+                if (isFinishing || isDestroyed) return@post
+                tv.text = msg
+                bar.progress = (fraction.coerceIn(0f, 1f) * bar.max).toInt()
+            }
+        }
         Thread {
             if (apk.exists()) apk.delete()
             if (verFile.exists()) verFile.delete()
-            val err = Updater.download(token, rel.apkUrl, apk)
+            show("Скачиваю APK ${rel.version}…", 0f)
+            val err = Updater.download(token, rel.apkUrl, apk) { done, total ->
+                if (total > 0) show("Скачиваю APK ${rel.version}: ${done * 100 / total}% (${fmtBytes(done)} из ${fmtBytes(total)})", done.toFloat() / total)
+                else show("Скачиваю APK ${rel.version}: ${fmtBytes(done)}", 0.1f)
+            }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dlg.dismiss()
@@ -228,15 +264,10 @@ class MainActivity : AppCompatActivity() {
             var ok = false
             var out = ""
             try {
-                val tmp = "/data/local/tmp/miku_update.apk"
-                val (cpOk, cpOut) = ShizukuShell.execWithInput("cat > $tmp", apk.readBytes())
-                if (!cpOk) out = cpOut
-                else {
-                    val (insOk, insOut) = ShizukuShell.exec("pm install -r $tmp")
-                    out = insOut
-                    ok = insOk || insOut.contains("Success", ignoreCase = true)
-                    ShizukuShell.exec("rm -f $tmp")
-                }
+                // APK передаём прямо в stdin команды pm install -S: без временного файла и без exitValue().
+                val (insOk, insOut) = ShizukuShell.execWithInput("pm install -r -S ${apk.length()}", apk)
+                out = insOut
+                ok = insOk || out.contains("Success", ignoreCase = true)
             } catch (e: Exception) { out = e.message ?: "ошибка Shizuku" }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread

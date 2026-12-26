@@ -139,15 +139,70 @@ object ShizukuShell {
         Shizuku.requestPermission(REQUEST_CODE)
     }
 
-    /** Выполнить команду и передать ей данные на stdin (например, записать APK в /data/local/tmp). */
-    fun execWithInput(cmd: String, input: ByteArray): Pair<Boolean, String> = try {
+    /**
+     * Ждём завершения процесса опросом exitValue(). У Shizuku waitFor(timeout) бросает
+     * IllegalArgumentException «process hasn't exited» — из-за этого команда считалась упавшей.
+     */
+    private fun awaitProcess(p: Process, timeoutSec: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutSec * 1000
+        while (true) {
+            try {
+                p.exitValue()
+                return true
+            } catch (_: IllegalThreadStateException) {
+            } catch (e: IllegalArgumentException) {
+                if (e.message?.contains("hasn") != true) return false
+            } catch (_: Throwable) {
+                return false
+            }
+            if (System.currentTimeMillis() >= deadline) return false
+            try { Thread.sleep(50) } catch (_: InterruptedException) { return false }
+        }
+    }
+
+    private fun newShizukuProcess(script: String): Process {
         val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
         m.isAccessible = true
-        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-        Thread { try { p.outputStream.use { it.write(input) } } catch (_: Throwable) {} }.start()
-        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
-        val ok = p.waitFor(90, TimeUnit.SECONDS) && p.exitValue() == 0
-        ok to out.trim()
+        return m.invoke(null, arrayOf("sh", "-c", script), null, null) as Process
+    }
+
+    /** Запустить shell-команду через Shizuku и вернуть процесс (для файловых операций). */
+    fun startProcess(script: String): Process = newShizukuProcess(script)
+
+    /** Ожидаемый код возврата — в конце вывода, чтобы не зависеть от exitValue(). */
+    private fun runCaptured(p: Process, timeoutSec: Long): Pair<Boolean, String> {
+        try { p.outputStream.close() } catch (_: Throwable) {}
+        var outText = ""
+        var errText = ""
+        val r1 = Thread { try { outText = p.inputStream.bufferedReader().readText() } catch (_: Throwable) {} }
+        val r2 = Thread { try { errText = p.errorStream.bufferedReader().readText() } catch (_: Throwable) {} }
+        r1.start(); r2.start()
+        val finished = awaitProcess(p, timeoutSec)
+        if (!finished) { try { p.destroy() } catch (_: Throwable) {} }
+        r1.join(1500); r2.join(1500)
+        return finished to (outText + (if (errText.isNotBlank()) "\n" + errText else "")).trim()
+    }
+
+    /** Выполнить команду и передать ей данные на stdin из файла (например, поток APK в pm install -S). */
+    fun execWithInput(cmd: String, input: java.io.File): Pair<Boolean, String> = try {
+        val p = newShizukuProcess(cmd)
+        val writer = Thread {
+            try {
+                p.outputStream.use { out -> input.inputStream().use { it.copyTo(out, 64 * 1024) } }
+            } catch (_: Throwable) {}
+        }
+        writer.start()
+        var outText = ""
+        var errText = ""
+        val r1 = Thread { try { outText = p.inputStream.bufferedReader().readText() } catch (_: Throwable) {} }
+        val r2 = Thread { try { errText = p.errorStream.bufferedReader().readText() } catch (_: Throwable) {} }
+        r1.start(); r2.start()
+        val finished = awaitProcess(p, 180)
+        if (!finished) { try { p.destroy() } catch (_: Throwable) {} }
+        writer.join(2000); r1.join(2000); r2.join(2000)
+        val text = (outText + (if (errText.isNotBlank()) "\n" + errText else "")).trim()
+        val ok = finished && (text.contains("Success", ignoreCase = true) || text.contains("__MIKU_RC__=0"))
+        ok to (if (finished) text else (text + if (text.isBlank()) "Истекло время установки" else "\nИстекло время установки").trim())
     } catch (e: Throwable) {
         false to ((e.cause ?: e).message ?: "ошибка Shizuku")
     }
@@ -158,24 +213,15 @@ object ShizukuShell {
         val c = normalize(cmd)
         if (c.isBlank()) return false to "Пустая команда."
         val marker = "__MIKU_RC__"
-        val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
-        m.isAccessible = true
         // Код возврата берём из самой команды: надёжнее, чем exitValue() у процесса Shizuku.
         val script = "{ $c ; }; echo \"$marker=\$?\""
-        val p = m.invoke(null, arrayOf("sh", "-c", script), null, null) as Process
-        try { p.outputStream.close() } catch (_: Throwable) {}
-        val outBuf = StringBuilder()
-        val reader = Thread { try { outBuf.append(p.inputStream.bufferedReader().readText()) } catch (_: Throwable) {} }
-        reader.start()
-        val finished = p.waitFor(20, TimeUnit.SECONDS)
-        if (!finished) { try { p.destroy() } catch (_: Throwable) {} }
-        reader.join(1500)
-        val raw = outBuf.toString().trim()
+        val p = newShizukuProcess(script)
+        val (finished, raw) = runCaptured(p, 20)
         val rc = Regex("$marker=(\\d+)").find(raw)?.groupValues?.get(1)?.toIntOrNull()
         val clean = raw.replace(Regex("\\s*$marker=\\d+\\s*"), "").trim()
         val ok = when {
             rc != null -> rc == 0
-            else -> finished && p.exitValue() == 0
+            else -> finished && try { p.exitValue() == 0 } catch (_: Throwable) { false }
         }
         ok to clean
       } catch (e: Throwable) {

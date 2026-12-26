@@ -1123,6 +1123,25 @@ class FloatingMascotService : Service() {
                                 else failedShizuku[shCmd] = (failedShizuku[shCmd] ?: 0) + 1
                                 r.first
                             }
+                            "files" -> {
+                                val rawSetup = step.setupJson.ifBlank { step.text }
+                                val fo = try { org.json.JSONObject(rawSetup) } catch (_: Exception) { null }
+                                val fop = fo?.optString("op")?.trim()?.lowercase().orEmpty().ifBlank { "list" }
+                                val fpath = fo?.optString("path")?.trim().orEmpty()
+                                val fto = fo?.optString("to")?.trim().orEmpty()
+                                val mutating = fop in setOf("write", "rename", "move", "mkdir", "delete", "unzip", "zip", "download")
+                                val needOk = step.requiresConfirm || fop == "delete" || (prefs.safeMode && mutating)
+                                if (needOk && !askUserConfirm("$fop $fpath" + (if (fto.isNotBlank()) " → $fto" else ""), "Подтвердить работу с файлами?")) {
+                                    engineOut = "Пользователь отменил файловую операцию."
+                                    showUndertaleSpeech("Хорошо, отменяю!")
+                                    false
+                                } else {
+                                    val fr = FileManager.run(this, prefs, rawSetup)
+                                    engineOut = fr.text.take(5000)
+                                    if (!fr.ok) showUndertaleSpeech("С файлами не получилось: " + fr.text.take(120))
+                                    fr.ok
+                                }
+                            }
                             "paint_setup" -> denormSetup(step.setupJson, dw, dh)?.let { Painter.parseSetup(it); true } ?: false
                             "trace" -> denormSetup(step.setupJson, dw, dh)?.let { tj ->
                                 val bmp = if (tj.optString("path").isBlank()) captureBitmapClean(acc) else null

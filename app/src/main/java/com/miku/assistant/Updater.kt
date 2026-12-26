@@ -109,8 +109,8 @@ object Updater {
         return compareVersions(r, c) > 0
     }
 
-    /** Скачать APK в dest. Возвращает null при успехе, иначе текст ошибки. */
-    fun download(token: String, url: String, dest: File): String? {
+    /** Скачать APK в dest. onProgress(скачано байт, всего байт; всего может быть 0). null — успех, иначе текст ошибки. */
+    fun download(token: String, url: String, dest: File, onProgress: ((Long, Long) -> Unit)? = null): String? {
         var conn: HttpURLConnection? = null
         return try {
             dest.parentFile?.mkdirs()
@@ -141,7 +141,25 @@ object Updater {
                 break
             }
             val inp = response ?: return "Не удалось скачать APK."
-            inp.use { i -> dest.outputStream().use { o -> i.copyTo(o) } }
+            val total = conn?.contentLengthLong?.let { if (it > 0) it else 0L } ?: 0L
+            var done = 0L
+            var lastCall = 0L
+            inp.use { i ->
+                dest.outputStream().use { o ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n < 0) break
+                        o.write(buf, 0, n)
+                        done += n
+                        val now = System.currentTimeMillis()
+                        if (onProgress != null && (now - lastCall > 150 || (total > 0 && done >= total))) {
+                            lastCall = now
+                            try { onProgress(done, total) } catch (_: Throwable) {}
+                        }
+                    }
+                }
+            }
             if (dest.length() < 100000) return "Скачанный файл слишком маленький."
             null
         } catch (e: Exception) {

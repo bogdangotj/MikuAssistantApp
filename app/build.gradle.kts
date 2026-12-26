@@ -23,7 +23,7 @@ android {
         targetSdk = 34
         // CI задаёт версию через переменные окружения; локально остаются значения по умолчанию.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME") ?: rootProject.file("VERSION").takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null } ?: "1.1.2"
+        versionName = System.getenv("VERSION_NAME") ?: rootProject.file("VERSION").takeIf { it.exists() }?.readText()?.trim()?.ifBlank { null } ?: "1.1.3"
     }
 
     signingConfigs {
