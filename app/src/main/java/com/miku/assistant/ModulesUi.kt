@@ -110,7 +110,7 @@ object ModulesUi {
         fun showInstaller() {
             val list = Modules.all(prefs)
             val labels = list.map { (if (Modules.isOn(prefs, it.id)) "✓ " else "⬇ ") + it.title + "\n" + it.desc } + "📄 Из файла (.json)…"
-            android.app.AlertDialog.Builder(ctx).setTitle("Установить модуль")
+            MikuDialog.Builder(ctx).setTitle("Установить модуль")
                 .setItems(labels.toTypedArray()) { _, i ->
                     if (i == list.size) { importFile(); return@setItems }
                     val m = list[i]

@@ -31,6 +31,19 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("github_token", "") ?: ""
         set(v) = prefs.edit().putString("github_token", v).apply()
 
+    /** Автопроверка обновлений раз в день. */
+    var autoUpdateCheck: Boolean
+        get() = prefs.getBoolean("auto_update_check", true)
+        set(v) = prefs.edit().putBoolean("auto_update_check", v).apply()
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0L)
+        set(v) = prefs.edit().putLong("last_update_check", v).apply()
+
+    var updateNotifiedVersion: String
+        get() = prefs.getString("update_notified_version", "") ?: ""
+        set(v) = prefs.edit().putString("update_notified_version", v).apply()
+
     var customUrl: String
         get() = prefs.getString("custom_url", "https://openrouter.ai/api/v1/chat/completions") ?: ""
         set(v) = prefs.edit().putString("custom_url", v).apply()

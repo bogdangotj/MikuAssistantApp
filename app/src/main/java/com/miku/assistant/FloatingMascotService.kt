@@ -1107,6 +1107,13 @@ class FloatingMascotService : Service() {
                                 showUndertaleSpeech("Моя версия — $ver 💚")
                                 true
                             }
+                            "changelog" -> {
+                                val q = listOf(step.text, step.target).filter { it.isNotBlank() }.joinToString(" ")
+                                val (text, err) = Updater.changelog(prefs.githubToken, q)
+                                engineOut = if (text != null) "Что нового: $text" else "Не получилось посмотреть изменения: ${err ?: "ошибка"}"
+                                showUndertaleSpeech(if (text != null) "Смотрю, что нового ✨" else "Не получилось открыть список изменений.")
+                                text != null
+                            }
                             "read_notifications" -> { showNotificationDigest(true); true }
                             "root" -> runRoot(step)
                             "shizuku" -> {

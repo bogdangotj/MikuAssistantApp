@@ -81,6 +81,10 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
+        <receiver
+            android:name=".UpdateCheckReceiver"
+            android:exported="false" />
+
         <service
             android:name=".MikuNotificationListener"
             android:exported="true"

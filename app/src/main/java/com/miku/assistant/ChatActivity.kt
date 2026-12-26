@@ -249,7 +249,7 @@ class ChatActivity : AppCompatActivity() {
 
     private fun showAttachMenu() {
         val items = arrayOf("📷 Камера", "🖼️ Галерея", "📁 Файлы")
-        AlertDialog.Builder(this)
+        MikuDialog.Builder(this)
             .setTitle("Добавить вложение")
             .setItems(items) { _, which ->
                 when (which) {
@@ -524,7 +524,7 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun confirmClear() {
-        AlertDialog.Builder(this)
+        MikuDialog.Builder(this)
             .setTitle("Очистить историю чата?")
             .setMessage("Все сообщения этого чата будут удалены.")
             .setPositiveButton("Очистить") { _, _ ->

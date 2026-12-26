@@ -24,7 +24,7 @@ object PhoneControl {
         "notifications", "quick_settings", "recents", "lock_screen", "screenshot", "power_menu",
         "volume_up", "volume_down", "mute", "media_play_pause", "media_next", "media_prev",
         "set_alarm", "set_timer", "open_url", "web_search", "dial", "sms", "settings", "copy",
-        "read_notifications", "notify", "app_version", "wait", "root", "shizuku", "paint_setup", "trace", "game_setup", "engine"
+        "read_notifications", "notify", "app_version", "changelog", "wait", "root", "shizuku", "paint_setup", "trace", "game_setup", "engine"
     )
 
     /** Если shell-команда пытается показать уведомление (cmd notification post ...), вернуть его текст. */
@@ -142,6 +142,7 @@ object PhoneControl {
             }
             "notify" -> sendNotification(ctx, step.text)
             "app_version" -> true
+            "changelog" -> true
             "wait" -> { Thread.sleep((if (step.amount > 0) step.amount else 1000).coerceIn(200, 8000).toLong()); true }
             else -> false
         }

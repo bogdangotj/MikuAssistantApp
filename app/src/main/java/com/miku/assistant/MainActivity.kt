@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
             val txt = contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
             val err = ModelPack.install(this, txt)
             if (err == null) { Toast.makeText(this, "Модель «${ModelPack.name}» загружена! Мику уже в новом облике.", Toast.LENGTH_LONG).show(); recreate() }
-            else AlertDialog.Builder(this).setTitle("Не удалось загрузить модель").setMessage(err + "\n\nПодсказка: скопируй промпт для ИИ в этом разделе — он выдаст файл правильного формата.").setPositiveButton("Ок", null).show()
+            else MikuDialog.Builder(this).setTitle("Не удалось загрузить модель").setMessage(err + "\n\nПодсказка: скопируй промпт для ИИ в этом разделе — он выдаст файл правильного формата.").setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
     private var modulesRebuild: (() -> Unit)? = null
@@ -62,7 +62,7 @@ class MainActivity : AppCompatActivity() {
             val txt = contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
             val err = VoiceEngine.install(this, txt)
             if (err == null) { Toast.makeText(this, "Голос «${VoiceEngine.name}» загружен! Нажми «Проверить голос».", Toast.LENGTH_LONG).show(); refreshers.forEach { it() } }
-            else AlertDialog.Builder(this).setTitle("Не удалось загрузить голос").setMessage(err).setPositiveButton("Ок", null).show()
+            else MikuDialog.Builder(this).setTitle("Не удалось загрузить голос").setMessage(err).setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
     private val pickVoiceAudio = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -70,7 +70,7 @@ class MainActivity : AppCompatActivity() {
             val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
             val err = VoiceEngine.installFromAudio(this, bytes, "Мой звук")
             if (err == null) { Toast.makeText(this, "Готово: этот звук теперь голос Мику. Нажми «Проверить голос».", Toast.LENGTH_LONG).show(); refreshers.forEach { it() } }
-            else AlertDialog.Builder(this).setTitle("Не удалось").setMessage(err).setPositiveButton("Ок", null).show()
+            else MikuDialog.Builder(this).setTitle("Не удалось").setMessage(err).setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
     private val saveVoiceTemplate = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -96,14 +96,14 @@ class MainActivity : AppCompatActivity() {
     /** Автонастройка: разрешения выдаёт root или Shizuku (ADB). Команды идут в фоне, итог — в диалоге. */
     private fun runAutoSetup(shizuku: Boolean) {
         val title = if (shizuku) "Автонастройка с Shizuku" else "Автонастройка с root"
-        val dlg = AlertDialog.Builder(this).setTitle(title).setMessage("Выдаю разрешения…").setCancelable(false).show()
+        val dlg = MikuDialog.Builder(this).setTitle(title).setMessage("Выдаю разрешения…").setCancelable(false).show()
         Thread {
             val res = if (shizuku) AutoSetup.runShizuku() else AutoSetup.runRoot()
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dlg.dismiss()
                 if (!shizuku && res.ok) PrefsManager(this).rootEnabled = true
-                AlertDialog.Builder(this).setTitle(if (res.ok) "$title: готово" else "$title: не всё получилось")
+                MikuDialog.Builder(this).setTitle(if (res.ok) "$title: готово" else "$title: не всё получилось")
                     .setMessage(res.lines.joinToString("\n") + if (res.ok) "\n\nГотово! Мику может работать." else "\n\nПроверь, что телефон рутован или Shizuku запущен.")
                     .setPositiveButton("Ок") { _, _ -> refreshers.forEach { it() } }.show()
             }
@@ -111,27 +111,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkUpdates(token: String) {
-        val dlg = AlertDialog.Builder(this).setTitle("Проверка обновлений").setMessage("Смотрю релизы на GitHub…").setCancelable(false).show()
+        val dlg = MikuDialog.Builder(this).setTitle("Проверка обновлений").setMessage("Смотрю релизы на GitHub…").setCancelable(false).show()
         Thread {
             val (rel, err) = Updater.fetchLatest(token)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dlg.dismiss()
                 if (rel == null) {
-                    AlertDialog.Builder(this).setTitle("Не удалось проверить обновления").setMessage(err ?: "Ошибка").setPositiveButton("Ок", null).show()
+                    MikuDialog.Builder(this).setTitle("Не удалось проверить обновления").setMessage(err ?: "Ошибка").setPositiveButton("Ок", null).show()
                     return@runOnUiThread
                 }
                 val cur = Updater.currentVersion(this)
                 if (!Updater.isNewer(rel.version, cur)) {
-                    AlertDialog.Builder(this).setTitle("Обновлений нет").setMessage("У тебя последняя версия: $cur").setPositiveButton("Ок", null).show()
+                    MikuDialog.Builder(this).setTitle("Обновлений нет").setMessage("У тебя последняя версия: $cur").setPositiveButton("Ок", null).show()
                     return@runOnUiThread
                 }
-                AlertDialog.Builder(this).setTitle("Доступно обновление ${rel.version}")
-                    .setMessage("Сейчас: $cur\nНовая версия: ${rel.version}" + (if (rel.notes.isNotBlank()) "\n\n" + rel.notes.take(400) else "") + "\n\nУстановить обновление?")
-                    .setPositiveButton("Установить") { _, _ -> downloadAndInstall(rel, token) }
-                    .setNegativeButton("Позже", null).show()
+                showUpdateDialog(rel, token)
             }
         }.start()
+    }
+
+    /** Окно «доступно обновление» в стиле приложения. */
+    private fun showUpdateDialog(rel: Updater.Release, token: String) {
+        if (isFinishing || isDestroyed) return
+        val cur = Updater.currentVersion(this)
+        MikuDialog.Builder(this).setTitle("Доступно обновление ${rel.version}")
+            .setMessage("Сейчас: $cur\nНовая версия: ${rel.version}" + (if (rel.notes.isNotBlank()) "\n\n" + rel.notes.take(400) else "") + "\n\nУстановить обновление?")
+            .setPositiveButton("Установить") { _, _ -> downloadAndInstall(rel, token) }
+            .setNegativeButton("Позже", null).show()
     }
 
     /** Удалить скачанный APK только когда приложение уже запущено на обновлённой версии. */
@@ -156,7 +163,7 @@ class MainActivity : AppCompatActivity() {
             startSmartInstall(apk)
             return
         }
-        val dlg = AlertDialog.Builder(this).setTitle("Загрузка обновления").setMessage("Скачиваю APK ${rel.version}…").setCancelable(false).show()
+        val dlg = MikuDialog.Builder(this).setTitle("Загрузка обновления").setMessage("Скачиваю APK ${rel.version}…").setCancelable(false).show()
         Thread {
             if (apk.exists()) apk.delete()
             if (verFile.exists()) verFile.delete()
@@ -166,7 +173,7 @@ class MainActivity : AppCompatActivity() {
                 dlg.dismiss()
                 if (err != null || !apk.exists()) {
                     apk.delete()
-                    AlertDialog.Builder(this).setTitle("Не удалось скачать обновление").setMessage(err ?: "Файл не скачан").setPositiveButton("Ок", null).show()
+                    MikuDialog.Builder(this).setTitle("Не удалось скачать обновление").setMessage(err ?: "Файл не скачан").setPositiveButton("Ок", null).show()
                     return@runOnUiThread
                 }
                 try { verFile.writeText(rel.version) } catch (_: Exception) {}
@@ -196,7 +203,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun installWithRoot(apk: File) {
-        val dlg = AlertDialog.Builder(this).setTitle("Установка через root").setMessage("Ставлю обновление…").setCancelable(false).show()
+        val dlg = MikuDialog.Builder(this).setTitle("Установка через root").setMessage("Ставлю обновление…").setCancelable(false).show()
         Thread {
             var ok = false
             var out = ""
@@ -209,14 +216,14 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dlg.dismiss()
-                if (ok) AlertDialog.Builder(this).setTitle("Готово").setMessage("Обновление установлено. Перезапусти приложение.").setPositiveButton("Ок", null).show()
+                if (ok) MikuDialog.Builder(this).setTitle("Готово").setMessage("Обновление установлено. Перезапусти приложение.").setPositiveButton("Ок", null).show()
                 else installFallback(apk, out)
             }
         }.start()
     }
 
     private fun installWithShizuku(apk: File) {
-        val dlg = AlertDialog.Builder(this).setTitle("Установка через Shizuku").setMessage("Ставлю обновление…").setCancelable(false).show()
+        val dlg = MikuDialog.Builder(this).setTitle("Установка через Shizuku").setMessage("Ставлю обновление…").setCancelable(false).show()
         Thread {
             var ok = false
             var out = ""
@@ -234,14 +241,14 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 dlg.dismiss()
-                if (ok) AlertDialog.Builder(this).setTitle("Готово").setMessage("Обновление установлено. Перезапусти приложение.").setPositiveButton("Ок", null).show()
+                if (ok) MikuDialog.Builder(this).setTitle("Готово").setMessage("Обновление установлено. Перезапусти приложение.").setPositiveButton("Ок", null).show()
                 else installFallback(apk, out)
             }
         }.start()
     }
 
     private fun installFallback(apk: File, err: String) {
-        AlertDialog.Builder(this).setTitle("Автоустановка не удалась")
+        MikuDialog.Builder(this).setTitle("Автоустановка не удалась")
             .setMessage(err.take(300).ifBlank { "Неизвестная ошибка" } + "\n\nПопробовать через системный установщик?")
             .setPositiveButton("Установить") { _, _ -> openSystemInstaller(apk) }
             .setNegativeButton("Отмена", null).show()
@@ -249,7 +256,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openSystemInstaller(apk: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(this).setTitle("Нужно разрешение на установку")
+            MikuDialog.Builder(this).setTitle("Нужно разрешение на установку")
                 .setMessage("Разреши установку APK из этого приложения в настройках, затем нажми «Проверить обновления» снова.")
                 .setPositiveButton("Открыть настройки") { _, _ ->
                     try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
@@ -262,13 +269,13 @@ class MainActivity : AppCompatActivity() {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(i)
         } catch (e: Exception) {
-            AlertDialog.Builder(this).setTitle("Не удалось открыть установщик").setMessage(e.message ?: "ошибка").setPositiveButton("Ок", null).show()
+            MikuDialog.Builder(this).setTitle("Не удалось открыть установщик").setMessage(e.message ?: "ошибка").setPositiveButton("Ок", null).show()
         }
     }
 
     private fun startShizukuAutoSetup() {
         if (!AutoSetup.shizukuReady()) {
-            AlertDialog.Builder(this).setTitle("Shizuku не запущен")
+            MikuDialog.Builder(this).setTitle("Shizuku не запущен")
                 .setMessage("Установи приложение Shizuku и запусти его (через ADB или root). Потом нажми кнопку снова.\n\nЕсли Shizuku нет — используй «Автонастройка с root» на рутованном телефоне.")
                 .setPositiveButton("Ок", null).show()
             return
@@ -315,16 +322,30 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) try {
             val err = Backup.restore(this, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
             if (err == null) { Toast.makeText(this, "Мику восстановлена", Toast.LENGTH_LONG).show(); recreate() }
-            else AlertDialog.Builder(this).setTitle("Не удалось восстановить").setMessage(err).setPositiveButton("Ок", null).show()
+            else MikuDialog.Builder(this).setTitle("Не удалось восстановить").setMessage(err).setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
 
-    override fun onResume() { super.onResume(); heroAnim?.play("idle"); heroAnim?.start(); refreshers.forEach { it() } }
+    override fun onResume() {
+        super.onResume(); heroAnim?.play("idle"); heroAnim?.start(); refreshers.forEach { it() }
+        UpdateCheck.onUpdateAvailable = { rel ->
+            runOnUiThread { if (!isFinishing && !isDestroyed) showUpdateDialog(rel, PrefsManager(this).githubToken) }
+        }
+        Thread { try { UpdateCheck.checkIfDue(applicationContext) } catch (_: Throwable) {} }.start()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(UpdateCheck.EXTRA_OPEN_UPDATE, false)) {
+            intent.removeExtra(UpdateCheck.EXTRA_OPEN_UPDATE)
+            checkUpdates(PrefsManager(this).githubToken)
+        }
+    }
     private fun teachDialog() {
         val app = android.widget.EditText(this).apply { hint = "Приложение (можно оставить пустым)"; setSingleLine() }
         val rule = android.widget.EditText(this).apply { hint = "Правило: что и как делать" }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0); addView(app); addView(rule) }
-        AlertDialog.Builder(this).setTitle("Научить Мику").setView(box)
+        MikuDialog.Builder(this).setTitle("Научить Мику").setView(box)
             .setPositiveButton("Запомнить") { _, _ ->
                 if (rule.text.toString().trim().length < 8) { Toast.makeText(this, "Правило слишком короткое", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                 Lessons.teach(this, app.text.toString().trim(), rule.text.toString())
@@ -333,7 +354,7 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Отмена", null).show()
     }
 
-    override fun onPause() { super.onPause(); heroAnim?.stop() }
+    override fun onPause() { super.onPause(); heroAnim?.stop(); UpdateCheck.onUpdateAvailable = null }
 
     private fun neonBox(fill: Int, stroke: Int, radius: Float = 28f): GradientDrawable {
         return GradientDrawable().apply {
@@ -457,13 +478,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 4)
         }
         summonCard.addView(volSummonCheck)
-        summonCard.addView(neonBtn("⚡ Вызов по кнопке Питания (Ассистент)", teal) {
-            try {
-                startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-            }
-        })
         summonCard.addView(neonBtn("✨ ВЫЗВАТЬ МИКУ НА ЭКРАН", pink) {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Сначала выдайте разрешение поверх окон", Toast.LENGTH_SHORT).show()
@@ -517,6 +531,13 @@ class MainActivity : AppCompatActivity() {
         secUpd.addView(TextView(this).apply { text = "Текущая версия: $verNow"; setTextColor(th.inkMid); textSize = 13f; setPadding(4, 0, 0, 6) })
         val ghTokenInput = styledInput("GitHub-токен (необязательно, если репозиторий публичный)", pm.githubToken)
         secUpd.addView(ghTokenInput)
+        val autoUpdCheck = CheckBox(this).apply {
+            text = "Автопроверка обновлений раз в день (всплывашка в приложении или уведомление)"
+            setTextColor(th.inkDark)
+            isChecked = pm.autoUpdateCheck
+            setOnCheckedChangeListener { _, v -> pm.autoUpdateCheck = v; UpdateCheck.schedule(this@MainActivity) }
+        }
+        secUpd.addView(autoUpdCheck)
         secUpd.addView(neonBtn("⬇ Проверить обновления с GitHub", teal) {
             pm.githubToken = ghTokenInput.text.toString().trim()
             checkUpdates(pm.githubToken)
@@ -574,7 +595,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "Включён профиль «${pr.name}»", Toast.LENGTH_SHORT).show()
                 }
                 btn.setOnLongClickListener {
-                    AlertDialog.Builder(this).setTitle("Удалить профиль «${pr.name}»?")
+                    MikuDialog.Builder(this).setTitle("Удалить профиль «${pr.name}»?")
                         .setPositiveButton("Удалить") { _, _ -> pm.deleteProfile(pr.name); refreshProfiles() }
                         .setNegativeButton("Отмена", null).show()
                     true
@@ -584,7 +605,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         provBtn = neonBtn("🔌 Провайдер: ${curProv.label}", teal) {
-            AlertDialog.Builder(this).setTitle("Выбери провайдера")
+            MikuDialog.Builder(this).setTitle("Выбери провайдера")
                 .setItems(Providers.all.map { it.label }.toTypedArray()) { _, i ->
                     curProv = Providers.all[i]; pm.provider = curProv.id
                     provBtn.text = "🔌 Провайдер: ${curProv.label}"
@@ -788,7 +809,7 @@ class MainActivity : AppCompatActivity() {
             else Toast.makeText(this, "Сначала вызови Мику на экран", Toast.LENGTH_SHORT).show()
         })
         secTools.addView(neonBtn("🧠 Что Мику обо мне помнит", teal) {
-            AlertDialog.Builder(this).setTitle("Долгая память")
+            MikuDialog.Builder(this).setTitle("Долгая память")
                 .setMessage(pm.userNotes.ifBlank { "Пока пусто. Мику запоминает факты по ходу разговора." } + "\n\nРеплик в истории диалога: ${pm.getHistory().size}")
                 .setPositiveButton("Ок", null)
                 .setNegativeButton("Забыть всё") { _, _ -> pm.userNotes = ""; notesInput.setText(""); pm.clearHistory(); Toast.makeText(this, "Забыла!", Toast.LENGTH_SHORT).show() }.show()
@@ -804,11 +825,11 @@ class MainActivity : AppCompatActivity() {
             if (lib.isEmpty()) { Toast.makeText(this, "Пока пусто: загрузи .json один раз — он сохранится здесь", Toast.LENGTH_LONG).show(); return@neonBtn }
             val cur = ModelPack.activeId(this)
             val names = lib.map { (if (it.id == cur) "✅ " else "🎭 ") + it.name }.toTypedArray()
-            AlertDialog.Builder(this).setTitle("Выбери модель агента").setItems(names) { _, i ->
+            MikuDialog.Builder(this).setTitle("Выбери модель агента").setItems(names) { _, i ->
                 val err = ModelPack.activate(this, lib[i].id)
                 if (err == null) { Toast.makeText(this, "Теперь это «${lib[i].name}»", Toast.LENGTH_SHORT).show(); recreate() } else Toast.makeText(this, err, Toast.LENGTH_LONG).show()
             }.setNeutralButton("Удалить…") { _, _ ->
-                AlertDialog.Builder(this).setTitle("Удалить из библиотеки").setItems(lib.map { it.name }.toTypedArray()) { _, j ->
+                MikuDialog.Builder(this).setTitle("Удалить из библиотеки").setItems(lib.map { it.name }.toTypedArray()) { _, j ->
                     ModelPack.removeSaved(this, lib[j].id); Toast.makeText(this, "Удалено", Toast.LENGTH_SHORT).show(); recreate()
                 }.show()
             }.setNegativeButton("Закрыть", null).show()
@@ -870,6 +891,15 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= 33) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
         }
         statusBtn("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе ниже", Toast.LENGTH_SHORT).show() }
+        statusBtn("Вызов по кнопке питания (Ассистент)", {
+            try {
+                Settings.Secure.getString(contentResolver, "assistant")?.contains(packageName) == true ||
+                    Settings.Secure.getString(contentResolver, "voice_interaction_service")?.contains(packageName) == true
+            } catch (_: Exception) { false }
+        }) {
+            try { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+            catch (_: Exception) { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+        }
         secLaunch.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
         secLaunch.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
         statusBtn("Камера (чтобы Мику видела мир)", { ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }) {
@@ -916,5 +946,10 @@ class MainActivity : AppCompatActivity() {
         val dd = resources.displayMetrics.density
         shell.addView(tabs, android.widget.FrameLayout.LayoutParams((240 * dd).toInt(), (64 * dd).toInt(), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (18 * dd).toInt() })
         setContentView(shell)
+        UpdateCheck.schedule(this)
+        if (intent?.getBooleanExtra(UpdateCheck.EXTRA_OPEN_UPDATE, false) == true) {
+            intent.removeExtra(UpdateCheck.EXTRA_OPEN_UPDATE)
+            Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing && !isDestroyed) checkUpdates(pm.githubToken) }, 400)
+        }
     }
 }

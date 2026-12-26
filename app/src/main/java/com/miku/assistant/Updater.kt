@@ -18,8 +18,8 @@ object Updater {
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "1.0"
     } catch (_: Exception) { "1.0" }
 
-    /** Возвращает (последний релиз, текст ошибки). */
-    fun fetchLatest(token: String): Pair<Release?, String?> {
+    /** Все релизы с APK и числовой версией (для списка «что нового»). */
+    fun fetchReleases(token: String): Pair<List<Release>, String?> {
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(API).openConnection() as HttpURLConnection).apply {
@@ -31,12 +31,12 @@ object Updater {
                 if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${token.trim()}")
             }
             val code = conn.responseCode
-            if (code == 404) return null to "Релиз не найден. Если репозиторий приватный — впиши GitHub-токен для проверки обновлений."
-            if (code == 401 || code == 403) return null to "GitHub не принял токен (код $code)."
-            if (code != 200) return null to "GitHub ответил кодом $code."
+            if (code == 404) return emptyList<Release>() to "Релиз не найден. Если репозиторий приватный — впиши GitHub-токен для проверки обновлений."
+            if (code == 401 || code == 403) return emptyList<Release>() to "GitHub не принял токен (код $code)."
+            if (code != 200) return emptyList<Release>() to "GitHub ответил кодом $code."
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val arr = org.json.JSONArray(body)
-            var best: Release? = null
+            val out = mutableListOf<Release>()
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 if (o.optBoolean("draft") || o.optBoolean("prerelease")) continue
@@ -54,16 +54,37 @@ object Updater {
                     }
                 }
                 if (url.isBlank()) continue
-                val cand = Release(tag, url, o.optString("body", ""))
-                if (best == null || compareVersions(cand.version, best.version) > 0) best = cand
+                out.add(Release(tag, url, o.optString("body", "")))
             }
-            if (best == null) return null to "Не найдено релиза с APK и версией вида 1.0.3."
-            best to null
+            out.sortWith { a, b -> compareVersions(b.version, a.version) }
+            out to null
         } catch (e: Exception) {
-            null to ("Нет связи с GitHub: " + (e.message ?: "ошибка"))
+            emptyList<Release>() to ("Нет связи с GitHub: " + (e.message ?: "ошибка"))
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
         }
+    }
+
+    /** Возвращает (последний релиз, текст ошибки). */
+    fun fetchLatest(token: String): Pair<Release?, String?> {
+        val (list, err) = fetchReleases(token)
+        if (err != null) return null to err
+        val best = list.firstOrNull() ?: return null to "Не найдено релиза с APK и версией вида 1.0.3."
+        return best to null
+    }
+
+    /** Лог изменений: версия из запроса или, если не указана, последний релиз. */
+    fun changelog(token: String, query: String): Pair<String?, String?> {
+        val (list, err) = fetchReleases(token)
+        if (err != null) return null to err
+        if (list.isEmpty()) return null to "На GitHub пока нет релизов с версией."
+        val ver = Regex("(\\d+(?:\\.\\d+)+)").find(query)?.groupValues?.get(1)
+        val rel = if (ver != null) {
+            list.firstOrNull { compareVersions(it.version, ver) == 0 }
+                ?: return null to "Версия $ver не найдена. Доступны: " + list.joinToString(", ") { it.version }
+        } else list.first()
+        val body = rel.notes.trim().ifBlank { "Для этой версии нет описания изменений." }
+        return "Версия ${rel.version}:\n$body" to null
     }
 
     /** Сравнение версий по числам: 1.0.10 новее 1.0.2. 0 — версии равны. */
