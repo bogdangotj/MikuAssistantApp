@@ -14,11 +14,15 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,7 +35,7 @@ import androidx.core.content.FileProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** Чат с Мику: история, форматирование ответов, копирование кода, вложения (+). */
+/** Чат с Мику: история, форматирование ответов, копирование кода, вложения (+), голосовой ввод. */
 class ChatActivity : AppCompatActivity() {
     private lateinit var prefs: PrefsManager
     private lateinit var th: Theme.C
@@ -39,19 +43,19 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
     private lateinit var sendBtn: Button
+    private lateinit var micBtn: Button
     private lateinit var attachChip: TextView
     private var busy = false
     private var pendingAttachment: AgentBrain.ChatAttachment? = null
-    private var pendingLabel: String = ""
-    private var pendingUri: Uri? = null
+    private var pendingImagePath: String = ""
     private var cameraFile: File? = null
+    private var recognizer: SpeechRecognizer? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private val pickMedia = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val uri = res.data?.data
         if (res.resultCode == RESULT_OK && uri != null) {
-            pendingUri = uri
             Thread { loadAttachment(uri, null) }.start()
         }
     }
@@ -65,6 +69,10 @@ class ChatActivity : AppCompatActivity() {
 
     private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) launchCamera() else Toast.makeText(this, "Нет доступа к камере", Toast.LENGTH_SHORT).show()
+    }
+
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startListening() else Toast.makeText(this, "Нет доступа к микрофону", Toast.LENGTH_SHORT).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,6 +155,13 @@ class ChatActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) }
         }
         row.addView(input)
+        micBtn = Button(this).apply {
+            text = "🎤"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
+            minWidth = 0; minimumWidth = 0
+            Ui.pressFx(this, th.accent, th.cardFill, th.accent, 40f)
+            setOnClickListener { toggleVoiceInput() }
+        }
+        row.addView(micBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         sendBtn = Button(this).apply {
             text = "➤"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 18f
             minWidth = 0; minimumWidth = 0
@@ -159,6 +174,78 @@ class ChatActivity : AppCompatActivity() {
         setContentView(root)
         loadHistory()
     }
+
+    override fun onDestroy() {
+        try { recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+        super.onDestroy()
+    }
+
+    // ---------- Голосовой ввод ----------
+
+    private fun toggleVoiceInput() {
+        if (recognizer != null) {
+            try { recognizer?.stopListening() } catch (_: Exception) {}
+            resetMic()
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) { askMic.launch(Manifest.permission.RECORD_AUDIO); return }
+        startListening()
+    }
+
+    private fun resetMic() {
+        try { recognizer?.destroy() } catch (_: Exception) {}
+        recognizer = null
+        micBtn.text = "🎤"
+    }
+
+    private fun startListening() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Голосовой ввод недоступен на этом устройстве", Toast.LENGTH_SHORT).show()
+            return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { micBtn.text = "⏹" }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onError(error: Int) {
+                    resetMic()
+                    val msg = when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Не расслышала, попробуй ещё раз"
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Нет доступа к микрофону"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Сервис распознавания недоступен, проверь интернет"
+                        else -> "Не расслышала (код $error)"
+                    }
+                    Toast.makeText(this@ChatActivity, msg, Toast.LENGTH_SHORT).show()
+                }
+                override fun onResults(results: Bundle?) {
+                    val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    resetMic()
+                    if (text.isNotBlank()) {
+                        val old = input.text.toString().trim()
+                        input.setText(if (old.isEmpty()) text else "$old $text")
+                        input.setSelection(input.text.length)
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+        }
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+        }
+        recognizer?.startListening(i)
+        micBtn.text = "⏹"
+    }
+
+    // ---------- Вложения ----------
 
     private fun showAttachMenu() {
         val items = arrayOf("📷 Камера", "🖼️ Галерея", "📁 Файлы")
@@ -220,10 +307,13 @@ class ChatActivity : AppCompatActivity() {
                 mime = contentResolver.getType(uri) ?: guessMime(name)
                 bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("нет данных")
             } else return
+            var imgPath = ""
             val att = if (mime.startsWith("image/")) {
-                val b64 = imageToBase64(bytes)
-                if (b64 == null) throw IllegalStateException("не удалось открыть картинку")
-                AgentBrain.ChatAttachment(name, mime, base64 = b64)
+                val jpg = imageToCompressedJpeg(bytes) ?: throw IllegalStateException("не удалось открыть картинку")
+                val out = File(prefs.chatImageDir(), "img_${System.currentTimeMillis()}.jpg")
+                out.writeBytes(jpg)
+                imgPath = out.absolutePath
+                AgentBrain.ChatAttachment(name, "image/jpeg", base64 = Base64.encodeToString(jpg, Base64.NO_WRAP))
             } else if (isTextLike(name, mime)) {
                 val t = String(bytes, Charsets.UTF_8)
                 AgentBrain.ChatAttachment(name, mime, textContent = t.take(20000))
@@ -233,8 +323,8 @@ class ChatActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 pendingAttachment = att
-                pendingLabel = "📎 $name  ✕"
-                attachChip.text = pendingLabel
+                pendingImagePath = imgPath
+                attachChip.text = if (imgPath.isNotEmpty()) "🖼 Фото  ✕" else "📎 $name  ✕"
                 attachChip.visibility = View.VISIBLE
             }
         } catch (e: Exception) {
@@ -278,7 +368,8 @@ class ChatActivity : AppCompatActivity() {
         )
     }
 
-    private fun imageToBase64(bytes: ByteArray): String? {
+    /** Сжатая JPEG-картинка до 1280 px по большей стороне. */
+    private fun imageToCompressedJpeg(bytes: ByteArray): ByteArray? {
         return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
@@ -295,25 +386,26 @@ class ChatActivity : AppCompatActivity() {
             }
             val out = ByteArrayOutputStream()
             bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            out.toByteArray()
         } catch (_: Exception) { null }
     }
 
     private fun clearAttachment() {
         pendingAttachment = null
-        pendingLabel = ""
-        pendingUri = null
+        pendingImagePath = ""
         attachChip.visibility = View.GONE
         attachChip.text = ""
     }
 
+    // ---------- Лента ----------
+
     private fun loadHistory() {
         chatBox.removeAllViews()
-        val log = prefs.getChatLog()
+        val log = prefs.getChatMessages()
         if (log.isEmpty()) {
-            addBubble("miku", "Привет! Я Мику 💚 Напиши мне что-нибудь — я отвечу. История чата сохраняется, а код в ответах можно скопировать одной кнопкой. Нажми «+», чтобы прислать мне фото или файл.")
+            addBubble("miku", "Привет! Я Мику 💚 Напиши мне что-нибудь — я отвечу. История чата сохраняется, а код в ответах можно скопировать одной кнопкой. Нажми «+», чтобы прислать мне фото или файл, или 🎤 — чтобы сказать голосом.", "")
         } else {
-            log.forEach { addBubble(it.first, it.second) }
+            log.forEach { addBubble(it.role, it.text, it.image) }
         }
         scrollToBottom()
     }
@@ -322,7 +414,20 @@ class ChatActivity : AppCompatActivity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private fun addBubble(role: String, text: String): View {
+    private fun loadThumbnail(path: String, maxW: Int): Bitmap? {
+        return try {
+            val f = File(path)
+            if (!f.exists()) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > maxW) sample *= 2
+            val o = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(path, o)
+        } catch (_: Exception) { null }
+    }
+
+    private fun addBubble(role: String, text: String, image: String = ""): View {
         val isUser = role == "user"
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -340,15 +445,30 @@ class ChatActivity : AppCompatActivity() {
             )
             setPadding(dp(14), dp(10), dp(14), dp(10))
             setOnLongClickListener {
+                val copyText = text.ifBlank { image }
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("miku-chat", text))
-                Toast.makeText(this@ChatActivity, "Сообщение скопировано", Toast.LENGTH_SHORT).show()
+                    .setPrimaryClip(ClipData.newPlainText("miku-chat", copyText))
+                Toast.makeText(this@ChatActivity, if (text.isBlank()) "Путь к фото скопирован" else "Сообщение скопировано", Toast.LENGTH_SHORT).show()
                 true
             }
         }
         val maxW = (resources.displayMetrics.widthPixels * 0.84f).toInt() - dp(30)
+        if (image.isNotBlank()) {
+            val bmp = loadThumbnail(image, dp(220))
+            if (bmp != null) {
+                val imgW = minOf(bmp.width, maxW).coerceAtLeast(dp(80))
+                val imgH = (bmp.height.toFloat() * imgW / bmp.width).toInt().coerceAtLeast(1)
+                bubble.addView(ImageView(this).apply {
+                    setImageBitmap(bmp)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = LinearLayout.LayoutParams(imgW, imgH).apply {
+                        if (text.isNotBlank() || !isUser) bottomMargin = dp(6)
+                    }
+                })
+            }
+        }
         if (isUser) {
-            bubble.addView(TextView(this).apply {
+            if (text.isNotBlank()) bubble.addView(TextView(this).apply {
                 this.text = text
                 textSize = 15f
                 setTextColor(Color.WHITE)
@@ -363,9 +483,9 @@ class ChatActivity : AppCompatActivity() {
         return row
     }
 
-    private fun append(role: String, text: String) {
-        prefs.appendChat(role, text)
-        addBubble(role, text)
+    private fun append(role: String, text: String, image: String = "") {
+        prefs.appendChat(role, text, image)
+        addBubble(role, text, image)
         scrollToBottom()
     }
 
@@ -375,12 +495,14 @@ class ChatActivity : AppCompatActivity() {
         val att = pendingAttachment
         if (text.isEmpty() && att == null) return
         input.setText("")
+        val imgPath = pendingImagePath
         clearAttachment()
-        val display = buildString {
-            if (att != null) append("📎 ${att.name}\n")
-            append(text.ifBlank { if (att != null) "" else text })
-        }.trimEnd()
-        append("user", display.ifBlank { "📎 ${att?.name.orEmpty()}" })
+        val display = when {
+            att == null -> text
+            imgPath.isNotBlank() -> text
+            else -> ("📎 ${att.name}" + if (text.isNotBlank()) "\n$text" else "")
+        }
+        append("user", display, imgPath)
         busy = true
         sendBtn.isEnabled = false
         sendBtn.alpha = 0.5f

@@ -528,7 +528,33 @@ class MainActivity : AppCompatActivity() {
         var curProv = Providers.byId(pm.provider)
         val urlInput = styledInput("URL (только для «Свой» провайдера)", pm.customUrl)
         val modelInput = styledInput("Модель", pm.modelName)
-        val keyInput = styledInput("API-ключ", pm.apiKey)
+        val keyInput = styledInput("API-ключ", pm.apiKey).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
+        }
+        val eyeBtn = Button(this).apply {
+            text = "👁"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
+            background = neonBox(cardFill, th.stroke, 20f)
+            minWidth = 0; minimumWidth = 0
+            setOnClickListener {
+                val hidden = keyInput.transformationMethod is android.text.method.PasswordTransformationMethod
+                if (hidden) {
+                    keyInput.transformationMethod = null
+                    keyInput.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    text = "🙈"
+                } else {
+                    keyInput.transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
+                    keyInput.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    text = "👁"
+                }
+                keyInput.setSelection(keyInput.text.length)
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = 12 }
+        }
+        val keyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        keyInput.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        keyRow.addView(keyInput)
+        keyRow.addView(eyeBtn)
         val profNameInput = styledInput("Название профиля (напр. «Groq личный»)", "")
         val profBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun syncUrl() { urlInput.visibility = if (curProv.id == "custom") View.VISIBLE else View.GONE }
@@ -568,7 +594,7 @@ class MainActivity : AppCompatActivity() {
         secApi.addView(provBtn)
         secApi.addView(urlInput)
         secApi.addView(modelInput)
-        secApi.addView(keyInput)
+        secApi.addView(keyRow)
         syncUrl()
         fun saveCurrent() {
             pm.provider = curProv.id

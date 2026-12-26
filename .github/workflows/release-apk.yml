@@ -58,6 +58,8 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION_NAME="${GITHUB_REF_NAME#v}"
+          elif [ -f VERSION ]; then
+            VERSION_NAME="$(tr -d '[:space:]' < VERSION)"
           else
             VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
           fi

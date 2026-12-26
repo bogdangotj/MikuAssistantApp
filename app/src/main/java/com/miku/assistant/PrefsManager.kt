@@ -6,6 +6,7 @@ import org.json.JSONObject
 
 class PrefsManager(context: Context) {
     private val prefs = context.getSharedPreferences("miku_prefs", Context.MODE_PRIVATE)
+    val appContext: Context = context.applicationContext
 
     var modulesInstalled: Set<String>
         get() = prefs.getStringSet("modules_on", emptySet())?.toSet() ?: emptySet()
@@ -167,27 +168,39 @@ class PrefsManager(context: Context) {
         prefs.edit().putString("chat_history", "[]").apply()
     }
 
-    /** История вкладки «Чат с Мику»: пары (role, text), role = user | miku. */
-    fun getChatLog(): List<Pair<String, String>> {
+    /** Сообщение чата: role = user | miku, image — путь к сжатой картинке (или пусто). */
+    data class ChatMsg(val role: String, val text: String, val image: String = "")
+
+    /** История вкладки «Чат с Мику»: пары (role, text). */
+    fun getChatLog(): List<Pair<String, String>> = getChatMessages().map { it.role to it.text }
+
+    fun getChatMessages(): List<ChatMsg> {
         val raw = prefs.getString("chat_log", "[]") ?: "[]"
         val arr = JSONArray(raw)
-        val list = mutableListOf<Pair<String, String>>()
+        val list = mutableListOf<ChatMsg>()
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            list.add(o.optString("role") to o.optString("text"))
+            list.add(ChatMsg(o.optString("role"), o.optString("text"), o.optString("img")))
         }
         return list
     }
 
-    fun appendChat(role: String, text: String) {
-        val list = getChatLog().toMutableList()
-        list.add(role to text)
+    fun appendChat(role: String, text: String, image: String = "") {
+        val list = getChatMessages().toMutableList()
+        list.add(ChatMsg(role, text, image))
         val arr = JSONArray()
-        for ((r, t) in list.takeLast(200)) arr.put(JSONObject().put("role", r).put("text", t))
+        for (m in list.takeLast(200)) {
+            val o = JSONObject().put("role", m.role).put("text", m.text)
+            if (m.image.isNotBlank()) o.put("img", m.image)
+            arr.put(o)
+        }
         prefs.edit().putString("chat_log", arr.toString()).apply()
     }
 
+    fun chatImageDir(): java.io.File = java.io.File(appContext.filesDir, "chat_img").apply { mkdirs() }
+
     fun clearChat() {
         prefs.edit().putString("chat_log", "[]").apply()
+        try { chatImageDir().listFiles()?.forEach { it.delete() } } catch (_: Exception) {}
     }
 }

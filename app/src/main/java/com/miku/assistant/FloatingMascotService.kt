@@ -1101,6 +1101,12 @@ class FloatingMascotService : Service() {
                                 }
                                 !engineOut.startsWith("ОШИБКА") && !engineOut.contains("не установлен")
                             }
+                            "app_version" -> {
+                                val ver = Updater.currentVersion(this)
+                                engineOut = "Версия приложения Miku: $ver"
+                                showUndertaleSpeech("Моя версия — $ver 💚")
+                                true
+                            }
                             "read_notifications" -> { showNotificationDigest(true); true }
                             "root" -> runRoot(step)
                             "shizuku" -> {
