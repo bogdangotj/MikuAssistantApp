@@ -73,7 +73,7 @@ object UpdateCheck {
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         try {
             val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            mgr.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Обновления Мику", NotificationManager.IMPORTANCE_DEFAULT))
+            mgr.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Обновления ${Theme.agentName()}", NotificationManager.IMPORTANCE_DEFAULT))
             val i = Intent(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_OPEN_UPDATE, true)
@@ -81,7 +81,7 @@ object UpdateCheck {
             val firstLine = rel.notes.lineSequence().firstOrNull { it.isNotBlank() }?.take(120)
             val n = Notification.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Доступно обновление Мику ${rel.version}")
+                .setContentTitle("Доступно обновление ${Theme.agentName()} ${rel.version}")
                 .setContentText(firstLine ?: "Нажми, чтобы установить")
                 .setStyle(Notification.BigTextStyle().bigText(rel.notes.take(400).ifBlank { "Нажми, чтобы открыть и установить обновление." }))
                 .setAutoCancel(true)

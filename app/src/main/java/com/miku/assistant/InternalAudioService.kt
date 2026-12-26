@@ -86,9 +86,10 @@ class InternalAudioService : Service() {
     private fun startForegroundNotif() {
         val chId = "miku_internal_audio"
         val mgr = getSystemService(NotificationManager::class.java)
-        mgr.createNotificationChannel(NotificationChannel(chId, "Звук телефона Мику", NotificationManager.IMPORTANCE_LOW))
+        val nm = Theme.agentName()
+        mgr.createNotificationChannel(NotificationChannel(chId, "Звук телефона $nm", NotificationManager.IMPORTANCE_LOW))
         val notif = Notification.Builder(this, chId)
-            .setContentTitle("Мику слушает звук внутри телефона")
+            .setContentTitle("$nm слушает звук внутри телефона")
             .setSmallIcon(R.mipmap.ic_launcher)
             .build()
         startForeground(102, notif)

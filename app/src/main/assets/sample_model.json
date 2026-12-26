@@ -2,6 +2,7 @@
  "format": "miku-model",
  "version": 1,
  "name": "Blob (шаблон)",
+ "description": "Живой пиксельный блоб: видит экран, управляет телефоном, играет и рисует",
  "scale": 8,
  "palette": {
   "0": "#2B2B3A",

@@ -51,7 +51,7 @@ object PhoneControl {
         }
         return try {
             val mgr = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            mgr.createNotificationChannel(NotificationChannel("miku_text", "Сообщения Мику", NotificationManager.IMPORTANCE_DEFAULT))
+            mgr.createNotificationChannel(NotificationChannel("miku_text", "Сообщения ${Theme.agentName()}", NotificationManager.IMPORTANCE_DEFAULT))
             val pi = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val n = Notification.Builder(ctx, "miku_text")
                 .setSmallIcon(R.mipmap.ic_launcher)

@@ -44,7 +44,7 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) try {
             val txt = contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
             val err = ModelPack.install(this, txt)
-            if (err == null) { Toast.makeText(this, "Модель «${ModelPack.name}» загружена! Мику уже в новом облике.", Toast.LENGTH_LONG).show(); recreate() }
+            if (err == null) { Toast.makeText(this, "Модель «${ModelPack.name}» загружена! ${Theme.agentName()} уже в новом облике.", Toast.LENGTH_LONG).show(); recreate() }
             else MikuDialog.Builder(this).setTitle("Не удалось загрузить модель").setMessage(err + "\n\nПодсказка: скопируй промпт для ИИ в этом разделе — он выдаст файл правильного формата.").setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
@@ -69,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) try {
             val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
             val err = VoiceEngine.installFromAudio(this, bytes, "Мой звук")
-            if (err == null) { Toast.makeText(this, "Готово: этот звук теперь голос Мику. Нажми «Проверить голос».", Toast.LENGTH_LONG).show(); refreshers.forEach { it() } }
+            if (err == null) { Toast.makeText(this, "Готово: этот звук теперь голос ${Theme.agentName()}. Нажми «Проверить голос».", Toast.LENGTH_LONG).show(); refreshers.forEach { it() } }
             else MikuDialog.Builder(this).setTitle("Не удалось").setMessage(err).setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
                 dlg.dismiss()
                 if (!shizuku && res.ok) PrefsManager(this).rootEnabled = true
                 MikuDialog.Builder(this).setTitle(if (res.ok) "$title: готово" else "$title: не всё получилось")
-                    .setMessage(res.lines.joinToString("\n") + if (res.ok) "\n\nГотово! Мику может работать." else "\n\nПроверь, что телефон рутован или Shizuku запущен.")
+                    .setMessage(res.lines.joinToString("\n") + if (res.ok) "\n\nГотово! ${Theme.agentName()} может работать." else "\n\nПроверь, что телефон рутован или Shizuku запущен.")
                     .setPositiveButton("Ок") { _, _ -> refreshers.forEach { it() } }.show()
             }
         }.start()
@@ -307,7 +307,7 @@ class MainActivity : AppCompatActivity() {
     private val loadLessons = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             val n = Lessons.importJson(this, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
-            Toast.makeText(this, if (n < 0) "Это не файл обучений Мику" else "Загружено обучений: $n", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, if (n < 0) "Это не файл обучений ${Theme.agentName()}" else "Загружено обучений: $n", Toast.LENGTH_LONG).show()
             refreshers.forEach { it() }
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
@@ -315,13 +315,13 @@ class MainActivity : AppCompatActivity() {
         if (uri != null) try {
             val txt = Backup.full(this, backupWithKeys)
             contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(txt) }
-            Toast.makeText(this, "Мику сохранена целиком", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "${Theme.agentName()} сохранена целиком", Toast.LENGTH_LONG).show()
         } catch (e: Throwable) { Toast.makeText(this, "Не удалось сохранить", Toast.LENGTH_LONG).show() }
     }
     private val loadFull = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) try {
             val err = Backup.restore(this, contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
-            if (err == null) { Toast.makeText(this, "Мику восстановлена", Toast.LENGTH_LONG).show(); recreate() }
+            if (err == null) { Toast.makeText(this, "${Theme.agentName()} восстановлена", Toast.LENGTH_LONG).show(); recreate() }
             else MikuDialog.Builder(this).setTitle("Не удалось восстановить").setMessage(err).setPositiveButton("Ок", null).show()
         } catch (e: Throwable) { Toast.makeText(this, "Ошибка чтения файла", Toast.LENGTH_LONG).show() }
     }
@@ -345,7 +345,7 @@ class MainActivity : AppCompatActivity() {
         val app = android.widget.EditText(this).apply { hint = "Приложение (можно оставить пустым)"; setSingleLine() }
         val rule = android.widget.EditText(this).apply { hint = "Правило: что и как делать" }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0); addView(app); addView(rule) }
-        MikuDialog.Builder(this).setTitle("Научить Мику").setView(box)
+        MikuDialog.Builder(this).setTitle("Научить ${Theme.agentName()}").setView(box)
             .setPositiveButton("Запомнить") { _, _ ->
                 if (rule.text.toString().trim().length < 8) { Toast.makeText(this, "Правило слишком короткое", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                 Lessons.teach(this, app.text.toString().trim(), rule.text.toString())
@@ -377,7 +377,7 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(60, 60, 60, 60)
                 setBackgroundColor(Color.parseColor("#14181A"))
                 addView(TextView(this@MainActivity).apply { text = "💔"; textSize = 64f; gravity = Gravity.CENTER })
-                addView(TextView(this@MainActivity).apply { text = "Мику ушла.\nОна предупреждала целую неделю и больше не вернётся."; setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER; setPadding(0, 24, 0, 24) })
+                addView(TextView(this@MainActivity).apply { text = "${Theme.agentName()} ушла.\nОна предупреждала целую неделю и больше не вернётся."; setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER; setPadding(0, 24, 0, 24) })
                 addView(Button(this@MainActivity).apply { text = "Удалить приложение"; isAllCaps = false
                     setOnClickListener { try { startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))) } catch (_: Exception) {} } })
             }
@@ -449,7 +449,7 @@ class MainActivity : AppCompatActivity() {
         val heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply { text = if (ModelPack.active) (ModelPack.name ?: "Miku") + " Assistant" else "Miku AI Assistant"; setTextColor(Color.WHITE); textSize = 22f; typeface = Typeface.DEFAULT_BOLD })
-            addView(TextView(this@MainActivity).apply { text = "Живая чиби-помощница: видит экран, управляет телефоном, играет и рисует"; setTextColor(Ui.lighten(th.accent, 0.7f)); textSize = 12.5f; setPadding(0, 6, 0, 0) })
+            addView(TextView(this@MainActivity).apply { text = if (ModelPack.active) ModelPack.description?.takeIf { it.isNotBlank() } ?: "Живая чиби-помощница: видит экран, управляет телефоном, играет и рисует" else "Живая чиби-помощница: видит экран, управляет телефоном, играет и рисует"; setTextColor(Ui.lighten(th.accent, 0.7f)); textSize = 12.5f; setPadding(0, 6, 0, 0) })
         }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -460,8 +460,8 @@ class MainActivity : AppCompatActivity() {
             addView(heroText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 20 })
         }
         root.addView(hero)
-        root.addView(neonBtn("💬 Чат с Мику", teal) { startActivity(Intent(this, ChatActivity::class.java)) })
-        root.addView(neonBtn("🪪 Профиль Мику и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
+        root.addView(neonBtn("💬 Чат с ${Theme.agentName()}", teal) { startActivity(Intent(this, ChatActivity::class.java)) })
+        root.addView(neonBtn("🪪 Профиль ${Theme.agentName()} и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
 
         // Вызов Мику — всегда сверху, вне разделов
         val summonCard = LinearLayout(this).apply {
@@ -486,7 +486,7 @@ class MainActivity : AppCompatActivity() {
             startForegroundService(Intent(this, FloatingMascotService::class.java))
             finish()
         })
-        summonCard.addView(neonBtn("🌙 Убрать Мику (остановить сервис)", Color.GRAY) {
+        summonCard.addView(neonBtn("🌙 Убрать ${Theme.agentName()} (остановить сервис)", Color.GRAY) {
             stopService(Intent(this, FloatingMascotService::class.java))
         })
         root.addView(summonCard)
@@ -542,7 +542,7 @@ class MainActivity : AppCompatActivity() {
             pm.githubToken = ghTokenInput.text.toString().trim()
             checkUpdates(pm.githubToken)
         })
-        secUpd.addView(TextView(this).apply { text = "Если версия на GitHub новее, Мику предложит установить APK. С root или Shizuku установка пройдёт сразу; иначе попросит разрешение на установку."; setTextColor(th.inkMid); textSize = 12f; setPadding(6, 10, 0, 0) })
+        secUpd.addView(TextView(this).apply { text = "Если версия на GitHub новее, ${Theme.agentName()} предложит установить APK. С root или Shizuku установка пройдёт сразу; иначе попросит разрешение на установку."; setTextColor(th.inkMid); textSize = 12f; setPadding(6, 10, 0, 0) })
 
         // API & Providers
         val secApi = section("🤖 Нейросеть и API")
@@ -640,7 +640,7 @@ class MainActivity : AppCompatActivity() {
 
         // Personality & Memory
         val secPersona = section("💖 Характер и память")
-        val persInput = styledInput("Характер Мику", pm.personality)
+        val persInput = styledInput("Характер ${Theme.agentName()}", pm.personality)
         val notesInput = styledInput("Ваши предпочтения / заметки", pm.userNotes)
         secPersona.addView(persInput)
         secPersona.addView(notesInput)
@@ -730,7 +730,7 @@ class MainActivity : AppCompatActivity() {
         secModes.addView(voiceLoopCheck)
 
         val momentsCheck = CheckBox(this).apply {
-            text = "Разрешить Мику иногда сохранять интересные скриншоты в Pictures/Miku Moments (по согласию)"
+            text = "Разрешить ${Theme.agentName()} иногда сохранять интересные скриншоты в Pictures/Miku Moments (по согласию)"
             setTextColor(th.inkDark)
             isChecked = pm.saveMikuMoments
             setOnCheckedChangeListener { _, enabled ->
@@ -781,10 +781,10 @@ class MainActivity : AppCompatActivity() {
         // Инструменты
         val secTools = section("🧰 Инструменты")
         val presets = listOf(
-            "Весёлая и энергичная чиби-помощница Мику. Отвечает коротко, тепло, с юмором и эмодзи.",
+            "Весёлая и энергичная чиби-помощница ${Theme.agentName()}. Отвечает коротко, тепло, с юмором и эмодзи.",
             "Спокойная и внимательная помощница. Говорит чётко и по делу, без лишней болтовни.",
             "Нежная и заботливая подруга. Поддерживает, напоминает отдыхать, говорит мягко.",
-            "Саркастичная, но добрая Мику: шутит с иронией, но всегда помогает."
+            "Саркастичная, но добрая ${Theme.agentName()}: шутит с иронией, но всегда помогает."
         )
         val presetNames = listOf("Весёлая", "Деловая", "Нежная", "Саркастичная")
         var prIdx = 0
@@ -805,20 +805,20 @@ class MainActivity : AppCompatActivity() {
         secTools.addView(ctxLabel); secTools.addView(ctxBar)
         secTools.addView(neonBtn("🎬 Показать все анимации", teal) {
             val svc = FloatingMascotService.instance
-            if (svc != null) { svc.demoAnimations(); Toast.makeText(this, "Смотри на Мику!", Toast.LENGTH_SHORT).show() }
-            else Toast.makeText(this, "Сначала вызови Мику на экран", Toast.LENGTH_SHORT).show()
+            if (svc != null) { svc.demoAnimations(); Toast.makeText(this, "Смотри на ${Theme.agentName()}!", Toast.LENGTH_SHORT).show() }
+            else Toast.makeText(this, "Сначала вызови ${Theme.agentName()} на экран", Toast.LENGTH_SHORT).show()
         })
-        secTools.addView(neonBtn("🧠 Что Мику обо мне помнит", teal) {
+        secTools.addView(neonBtn("🧠 Что ${Theme.agentName()} обо мне помнит", teal) {
             MikuDialog.Builder(this).setTitle("Долгая память")
-                .setMessage(pm.userNotes.ifBlank { "Пока пусто. Мику запоминает факты по ходу разговора." } + "\n\nРеплик в истории диалога: ${pm.getHistory().size}")
+                .setMessage(pm.userNotes.ifBlank { "Пока пусто. ${Theme.agentName()} запоминает факты по ходу разговора." } + "\n\nРеплик в истории диалога: ${pm.getHistory().size}")
                 .setPositiveButton("Ок", null)
                 .setNegativeButton("Забыть всё") { _, _ -> pm.userNotes = ""; notesInput.setText(""); pm.clearHistory(); Toast.makeText(this, "Забыла!", Toast.LENGTH_SHORT).show() }.show()
         })
 
         // Своя модель
-        val secModel = section("🎨 Моя модель Мику")
+        val secModel = section("🎨 Моя модель ${Theme.agentName()}")
         val modelStatus = TextView(this).apply { setTextColor(th.inkMid); setPadding(4, 0, 0, 4) }
-        refreshers.add { modelStatus.text = if (ModelPack.active) "Сейчас: «${ModelPack.name}» (${ModelPack.frames.size} кадров)" else "Сейчас: стандартная Мику" }
+        refreshers.add { modelStatus.text = if (ModelPack.active) "Сейчас: «${ModelPack.name}» (${ModelPack.frames.size} кадров)" + (ModelPack.description?.let { " — $it" } ?: "") else "Сейчас: стандартная Мику" }
         secModel.addView(modelStatus)
         secModel.addView(neonBtn("📚 Мои модели (сохранённые)", teal) {
             val lib = ModelPack.library(this)
@@ -849,17 +849,17 @@ class MainActivity : AppCompatActivity() {
         val lessonsStatus = TextView(this).apply { setTextColor(th.inkMid); setPadding(4, 0, 0, 4) }
         refreshers.add { lessonsStatus.text = "Обучение: ${Lessons.stats(this)}" }
         secSave.addView(lessonsStatus)
-        secSave.addView(neonBtn("📤 Экспорт всех данных и Мику", teal) { backupWithKeys = true; saveFull.launch("miku_backup.json") })
-        secSave.addView(neonBtn("📥 Импорт всех данных и Мику", pink) { loadFull.launch(arrayOf("application/json", "text/plain", "*/*")) })
-        secSave.addView(neonBtn("🎓 Научить Мику правилу", pink) { teachDialog() })
+        secSave.addView(neonBtn("📤 Экспорт всех данных и ${Theme.agentName()}", teal) { backupWithKeys = true; saveFull.launch("miku_backup.json") })
+        secSave.addView(neonBtn("📥 Импорт всех данных и ${Theme.agentName()}", pink) { loadFull.launch(arrayOf("application/json", "text/plain", "*/*")) })
+        secSave.addView(neonBtn("🎓 Научить ${Theme.agentName()} правилу", pink) { teachDialog() })
         secSave.addView(neonBtn("🎓 Сохранить обучения в файл", teal) { saveLessons.launch("miku_lessons.json") })
         secSave.addView(neonBtn("🎓 Загрузить обучения из файла", pink) { loadLessons.launch(arrayOf("application/json", "text/plain", "*/*")) })
 
         // Голос
-        val secVoice = section("🎙 Голос Мику")
+        val secVoice = section("🎙 Голос ${Theme.agentName()}")
         val voiceStatus = TextView(this).apply { setTextColor(th.inkMid); setPadding(4, 0, 0, 4) }
         refreshers.add { voiceStatus.text = when (VoiceEngine.mode) {
-            "builtin" -> "Сейчас: встроенный голос Мику (чирпы по буквам + высокий системный голос)"
+            "builtin" -> "Сейчас: встроенный голос ${Theme.agentName()} (чирпы по буквам + высокий системный голос)"
             "samples" -> "Сейчас: «${VoiceEngine.name}» — свои звуки"
             "http" -> "Сейчас: «${VoiceEngine.name}» — внешний TTS (текст ответов уходит на указанный в файле адрес)"
             else -> "Сейчас: «${VoiceEngine.name}» — системный TTS со своими настройками" } }
@@ -875,7 +875,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Промпт скопирован. Вставь его в чат с ИИ, опиши голос и сохрани ответ как .json", Toast.LENGTH_LONG).show()
         })
         secVoice.addView(neonBtn("💾 Сохранить шаблон голоса", teal) { saveVoiceTemplate.launch("my_miku_voice.json") })
-        secVoice.addView(neonBtn("♻ Вернуть голос Мику", Color.GRAY) { VoiceEngine.reset(this); refreshers.forEach { it() }; Toast.makeText(this, "Встроенный голос вернулся", Toast.LENGTH_SHORT).show() })
+        secVoice.addView(neonBtn("♻ Вернуть голос ${Theme.agentName()}", Color.GRAY) { VoiceEngine.reset(this); refreshers.forEach { it() }; Toast.makeText(this, "Встроенный голос вернулся", Toast.LENGTH_SHORT).show() })
 
         // Permissions (нажми, чтобы включить)
         val secLaunch = section("🔐 Разрешения")
@@ -887,7 +887,7 @@ class MainActivity : AppCompatActivity() {
         statusBtn("Поверх окон", { Settings.canDrawOverlays(this) }) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
         statusBtn("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         statusBtn("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
-        statusBtn("Уведомления Мику (Android 13+)", { Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }) {
+        statusBtn("Уведомления ${Theme.agentName()} (Android 13+)", { Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }) {
             if (Build.VERSION.SDK_INT >= 33) ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
         }
         statusBtn("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе ниже", Toast.LENGTH_SHORT).show() }
@@ -902,7 +902,7 @@ class MainActivity : AppCompatActivity() {
         }
         secLaunch.addView(neonBtn("⚙️ Автонастройка с Shizuku", pink) { startShizukuAutoSetup() })
         secLaunch.addView(neonBtn("⚙️ Автонастройка с root", teal) { runAutoSetup(false) })
-        statusBtn("Камера (чтобы Мику видела мир)", { ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }) {
+        statusBtn("Камера (чтобы ${Theme.agentName()} видела мир)", { ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED }) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 102)
             } else {

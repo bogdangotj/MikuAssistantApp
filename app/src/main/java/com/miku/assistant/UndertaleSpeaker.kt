@@ -30,7 +30,7 @@ class UndertaleSpeaker(context: Context) {
 
     /** Короткая проверка голоса из настроек. */
     fun demo() {
-        val txt = "Привет! Я Мику, рада тебя слышать!"
+        val txt = "Привет! Я ${Theme.agentName()}, рада тебя слышать!"
         if (VoiceEngine.mode == "http" || VoiceEngine.mode == "system") {
             speak(txt, "happy")
         } else {

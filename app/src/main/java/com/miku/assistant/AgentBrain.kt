@@ -73,11 +73,13 @@ object AgentBrain {
         }
     }
 
+    private fun persona(prefs: PrefsManager): String = prefs.personality + "\nТвоё имя сейчас — ${Theme.agentName()}: так тебя зовут пользователь и приложение."
+
     fun askCuriosity(prefs: PrefsManager, screenJson: String, screenB64: String?): String? {
         val key = prefs.apiKey.trim()
         if (key.isBlank()) return null
         val prompt = """
-            ${prefs.personality}
+            ${persona(prefs)}
             Ты сейчас видишь экран телефона (элементы: ${screenJson.take(1200)}).
             Скажи ОДНУ короткую, живую и любопытную фразу или вопрос (до 15 слов) о том, что происходит на экране. Без JSON, просто текст.
         """.trimIndent()
@@ -96,7 +98,7 @@ object AgentBrain {
         if (prefs.apiKey.isBlank() || !prefs.notifAI) return local
         val list = items.takeLast(20).joinToString("\n") { "- ${it.app}: ${it.title} — ${it.text}" }
         val prompt = """
-            ${prefs.personality}
+            ${persona(prefs)}
             Пока экран телефона был выключен, пришли уведомления:
             $list
             Перескажи по-русски коротко и живо (до 4 коротких предложений): сначала самое важное (люди, звонки, доставка, банк, работа), похожее и рекламу объедини. Без JSON, без списков.
@@ -118,7 +120,7 @@ object AgentBrain {
         val key = prefs.apiKey.trim()
         if (key.isBlank()) return "Укажи API-ключ в настройках!"
         val prompt = """
-            ${prefs.personality}
+            ${persona(prefs)}
             Пользователь попросил посмотреть через камеру телефона. Запрос: "$userQuestion".
             Опиши живо, точно и дружелюбно по-русски, что ты видишь на фото с камеры (2-3 предложения, без JSON).
         """.trimIndent()
@@ -136,7 +138,7 @@ object AgentBrain {
     fun chatReply(prefs: PrefsManager, history: List<Pair<String, String>>, userText: String, attachments: List<ChatAttachment> = emptyList()): String {
         if (prefs.apiKey.isBlank()) return "Ой, ты ещё не вписал API-ключ в настройках! Загляни в раздел «Нейросеть и API»."
         val histText = history.takeLast(prefs.contextTurns).joinToString("\n") { (r, t) ->
-            (if (r == "user") "Пользователь" else "Мику") + ": " + t.take(2000)
+            (if (r == "user") "Пользователь" else Theme.agentName()) + ": " + t.take(2000)
         }
         val attachText = attachments.joinToString("\n") { a ->
             when {
@@ -146,8 +148,8 @@ object AgentBrain {
             }
         }
         val prompt = """
-            ${prefs.personality}
-            Ты общаешься с пользователем в чате приложения. Отвечай живо и по делу на русском.\n            Можно использовать Markdown: **жирный**, *курсив*, `код` и блоки кода в тройных обратных кавычках с языком.\n            Текущая версия приложения Мику: ${Updater.currentVersion(prefs.appContext)}.
+            ${persona(prefs)}
+            Ты общаешься с пользователем в чате приложения. Отвечай живо и по делу на русском.\n            Можно использовать Markdown: **жирный**, *курсив*, `код` и блоки кода в тройных обратных кавычках с языком.\n            Текущая версия приложения ${Theme.agentName()}: ${Updater.currentVersion(prefs.appContext)}.
             Диалог (старые сверху):
             $histText
             Пользователь: $userText
@@ -204,7 +206,7 @@ object AgentBrain {
         val chessRule = if (Modules.isOn(prefs, "chess")) "ВАЖНО (шахматы): ты играешь слабо и подставляешь фигуры, поэтому САМА ХОДЫ НЕ ВЫБИРАЙ. Любой шахматный ход — только через action=\"engine\" (target=\"chess\", text=FEN). Не делай tap_seq/drag, пока в истории шагов нет «ЛУЧШИЙ ХОД STOCKFISH» для текущей позиции; такие шаги будут отклонены. Поле reply при вызове engine оставляй пустым. Твоя сторона — цвет фигур у НИЖНЕГО края доски. В FEN ходящую сторону ставь по факту (последний ход соперника подсвечен на доске). Если очередь соперника — engine НЕ вызывай, сделай wait (amount=3000) и снова смотри скриншот. Получила ход — сразу выполни его нажатиями, не вызывай engine повторно." else ""
 
         val systemPrompt = """
-            ${prefs.personality}
+            ${persona(prefs)}
             $modeNote
             ${Modules.activePrompt(prefs)}
             $chessRule
@@ -227,7 +229,7 @@ object AgentBrain {
             • Мультитач и реальное время: sequence(steps=[{"t":"tap","x":0,"y":0},{"t":"swipe","x":0,"y":0,"x2":0,"y2":0,"ms":200},{"t":"hold","x":0,"y":0,"ms":500},{"t":"multi","f":[[x,y,x2,y2],[x,y,x2,y2]],"ms":250},{"t":"wait","ms":300}]) — до 40 касаний подряд БЕЗ повторного скриншота; "multi" — несколько пальцев одновременно (два больших пальца в игре, жесты). Для игр ставь "realtime": true — тогда следующий шаг придёт быстро и с лёгким скриншотом.
             • Экран: click(element_id|x,y|target), long_press(x,y,amount=мс), double_tap(x,y), tap_seq(points=[[x,y],...] — серия нажатий: шахматы «откуда→куда», коды, клавиатуры), drag(x,y→x2,y2,amount=мс — перетаскивание фигур/ползунков), swipe(x,y→x2,y2), pinch_in/pinch_out(x,y), draw(strokes), type(target,text), scroll_down, scroll_up, back, home, open_app(target)
             • Система БЕЗ экрана: notifications, quick_settings, recents, lock_screen, screenshot, power_menu, volume_up/volume_down(amount=шагов), mute, media_play_pause, media_next, media_prev, set_alarm(text="ЧЧ:ММ", target=название), set_timer(amount=секунд), open_url(text), web_search(text), dial(target=номер), sms(target=номер,text), settings(target=wifi|bluetooth|volume|display|battery|apps|location|airplane), copy(text), read_notifications, notify(text="свой текст уведомления"), torch_on, torch_off, scan_phone, wait(amount=мс)
-            • notify(text="...") — отправить пользователю уведомление от Мику с собственным текстом (например, когда задача выполнена). Это ВСТРОЕННОЕ системное уведомление приложения: используй ТОЛЬКО action="notify", НИКОГДА не shizuku и не root (никаких «cmd notification post», am start и т.п.) и без подтверждения. Не чаще 1 раза в минуту.
+            • notify(text="...") — отправить пользователю уведомление от ${Theme.agentName()} с собственным текстом (например, когда задача выполнена). Это ВСТРОЕННОЕ системное уведомление приложения: используй ТОЛЬКО action="notify", НИКОГДА не shizuku и не root (никаких «cmd notification post», am start и т.п.) и без подтверждения. Не чаще 1 раза в минуту.
             • app_version — узнать свою текущую версию приложения (версия придёт в РЕЗУЛЬТАТ, назови её пользователю в reply при action="done"). Используй, когда спрашивают «какая у тебя версия», «версия приложения» и т.п.
             • changelog(text="1.0.10") — посмотреть список изменений («что нового») любой версии приложения. В text впиши номер версии, например 1.0.10, или оставь пустым для последней версии. Список придёт в РЕЗУЛЬТАТ — перескажи его пользователю в reply при action="done".
             • Художник: paint_setup(setup={"canvas":[l,t,r,b],"palette":[{"c":"#RRGGBB","x":0,"y":0}],"tools":{"pen":{"x":0,"y":0},"brush":{},"fill":{},"eraser":{},"undo":{}},"sizes":{"small":{"x":0,"y":0},"medium":{},"large":{}}}) — ОДИН раз найди на экране холст, цвета палитры, инструменты и размеры кисти. Затем paint(layers=[{"tool":"pen|brush|fill|eraser","color":"#RRGGBB","size":"small|medium|large","shapes":[...],"strokes":[[[x,y],...]],"fill_points":[[x,y],...]}]) — слои идут подряд (КАЖДЫЙ слой обязан содержать shapes или strokes — иначе ничего не нарисуется; не отправляй слои только с цветом): приложение само выбирает инструмент, размер и ближайший цвет палитры. Координаты внутри layers — 0..1000 ВНУТРИ холста. Порядок: контур (pen) → заливка (fill с fill_points внутри замкнутых областей) → тени и блики (shapes с "fill":true,"angle":45,"cross":true) → детали. Фигуры: circle, ellipse, rect, polygon, line, polyline, curve, bezier, arc, star(points), heart(size), spiral(turns), wave(w,amp,cycles).
@@ -254,7 +256,7 @@ object AgentBrain {
             8. Если узнала о пользователе новый устойчивый факт (имя, привычки, предпочтения, важные люди) — запиши в "remember" одной короткой фразой (иначе пусто). Не запоминай пароли, коды и номера карт.
             9. "emotion" — как ты себя чувствуешь в ответе: happy|excited|love|laugh|giggle|surprised|sad|cry|shy|wink|angry|annoyed|think|proud|sleepy|confused|scared|bored|dizzy|hug|nod|shake_no|bow|clap|sigh|stretch|peek|wiggle|dance|wave|sparkle|neutral — выбирай самую точную, не только happy и neutral, и меняй эмоцию между фразами. В начале фраз в "reply" при смене настроения можно ставить теги [happy], [excited], [sad], [surprised], [whispering], [laughing], [sighing], [embarrassed] — озвучка отыграет интонацию, а с экрана они скроются.
             10. Отвечай ТОЛЬКО валидным JSON:
-            {"action": "...", "target": "", "text": "", "reply": "живой ответ Мику", "element_id": -1, "x": 0, "y": 0, "x2": 0, "y2": 0, "amount": 0, "points": [[0,0]], "strokes": [[[0,0],[0,0]]], "requires_confirm": false, "emotion": "neutral", "remember": "", "steps": [], "realtime": false, "canvas": [l,t,r,b], "shapes": [], "normalized": false, "tone": "neutral", "risk": "normal", "lesson": "", "setup": {}, "layers": []}
+            {"action": "...", "target": "", "text": "", "reply": "живой ответ ${Theme.agentName()}", "element_id": -1, "x": 0, "y": 0, "x2": 0, "y2": 0, "amount": 0, "points": [[0,0]], "strokes": [[[0,0],[0,0]]], "requires_confirm": false, "emotion": "neutral", "remember": "", "steps": [], "realtime": false, "canvas": [l,t,r,b], "shapes": [], "normalized": false, "tone": "neutral", "risk": "normal", "lesson": "", "setup": {}, "layers": []}
         """.trimIndent()
 
         var lastEx: Exception? = null

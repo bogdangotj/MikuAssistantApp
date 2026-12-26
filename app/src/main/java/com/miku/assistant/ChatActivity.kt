@@ -97,7 +97,7 @@ class ChatActivity : AppCompatActivity() {
         }
         bar.addView(back)
         bar.addView(TextView(this).apply {
-            text = "💬 Чат с Мику"
+            text = "💬 Чат с ${Theme.agentName()}"
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -144,7 +144,7 @@ class ChatActivity : AppCompatActivity() {
         }
         row.addView(plus)
         input = EditText(this).apply {
-            hint = "Сообщение Мику…"
+            hint = "Сообщение ${Theme.agentName()}…"
             setHintTextColor(Theme.alpha(Color.WHITE, 0x99))
             setTextColor(Color.WHITE)
             textSize = 15f
@@ -403,7 +403,7 @@ class ChatActivity : AppCompatActivity() {
         chatBox.removeAllViews()
         val log = prefs.getChatMessages()
         if (log.isEmpty()) {
-            addBubble("miku", "Привет! Я Мику 💚 Напиши мне что-нибудь — я отвечу. История чата сохраняется, а код в ответах можно скопировать одной кнопкой. Нажми «+», чтобы прислать мне фото или файл, или 🎤 — чтобы сказать голосом.", "")
+            addBubble("miku", "Привет! Я ${Theme.agentName()} 💚 Напиши мне что-нибудь — я отвечу. История чата сохраняется, а код в ответах можно скопировать одной кнопкой. Нажми «+», чтобы прислать мне фото или файл, или 🎤 — чтобы сказать голосом.", "")
         } else {
             log.forEach { addBubble(it.role, it.text, it.image) }
         }

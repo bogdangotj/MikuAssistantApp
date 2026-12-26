@@ -984,7 +984,7 @@ class FloatingMascotService : Service() {
                 "Дай мне разрешение на камеру в настройках, чтобы я могла посмотреть!"
             }
             showUndertaleSpeech(answer)
-            prefs.appendHistory("Мику", answer)
+            prefs.appendHistory(Theme.agentName(), answer)
             handler.postDelayed({
                 isThinking = false
                 if (!isSleeping) updateAnim()
@@ -997,7 +997,7 @@ class FloatingMascotService : Service() {
         lastMarks = emptyList()
         realtime = false
         Relationship.shouldRefuse(this, goal)?.let { line ->
-            prefs.appendHistory("Вы", goal); prefs.appendHistory("Мику", line)
+            prefs.appendHistory("Вы", goal); prefs.appendHistory(Theme.agentName(), line)
             playFun("sad", 3000); showUndertaleSpeech(line); return
         }
         Regex("^(научись|правило)\\s*[:：]\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(goal.trim())?.let { m ->
@@ -1046,7 +1046,7 @@ class FloatingMascotService : Service() {
 
                     if (step.reply.isNotBlank() && step.action != "engine") {
                         showUndertaleSpeech(step.reply, emotion = step.emotion)
-                        prefs.appendHistory("Мику", UndertaleSpeaker.stripTags(step.reply).ifBlank { step.reply })
+                        prefs.appendHistory(Theme.agentName(), UndertaleSpeaker.stripTags(step.reply).ifBlank { step.reply })
                     }
 
                     if (step.action == "done" && prefs.workMode == "agent") outcome = 1
@@ -1256,7 +1256,7 @@ class FloatingMascotService : Service() {
                             val ans = if (b64 != null) AgentBrain.describeCameraView(prefs, goal, b64)
                                       else "Дай разрешение на камеру в настройках!"
                             showUndertaleSpeech(ans)
-                            prefs.appendHistory("Мику", ans)
+                            prefs.appendHistory(Theme.agentName(), ans)
                             break
                         }
                         "paint" -> {
@@ -1538,7 +1538,7 @@ class FloatingMascotService : Service() {
         NotifStore.markShown()
         playFun("surprised", 0)
         showUndertaleSpeech(text)
-        prefs.appendHistory("Мику", "(уведомления) " + text.take(300))
+        prefs.appendHistory(Theme.agentName(), "(уведомления) " + text.take(300))
     }
 
     private fun runAnimDemo() {
@@ -1643,10 +1643,11 @@ class FloatingMascotService : Service() {
     private fun startAsForeground() {
         val chId = "miku_overlay"
         val mgr = getSystemService(NotificationManager::class.java)
-        mgr.createNotificationChannel(NotificationChannel(chId, "Miku Маскот", NotificationManager.IMPORTANCE_LOW))
+        val nm = Theme.agentName()
+        mgr.createNotificationChannel(NotificationChannel(chId, "$nm Маскот", NotificationManager.IMPORTANCE_LOW))
         val notif = Notification.Builder(this, chId)
-            .setContentTitle((if (ModelPack.active) (ModelPack.name ?: "Мику") else "Мику 2.0") + " активна")
-            .setContentText("Тап по Мику — панель, 2× тап — мини-режим")
+            .setContentTitle("$nm активна")
+            .setContentText("Тап по $nm — панель, 2× тап — мини-режим")
             .setSmallIcon(R.mipmap.ic_launcher)
             .addAction(R.mipmap.ic_launcher, "■ Стоп", android.app.PendingIntent.getService(this, 7, Intent(this, FloatingMascotService::class.java).setAction("miku_stop"), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
             .build()

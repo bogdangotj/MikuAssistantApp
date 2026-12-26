@@ -42,6 +42,7 @@ class ProfileActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val th = Theme.compute()
+        val nm = Theme.agentName()
         val trust = Relationship.trust(this)
         val st = Relationship.stateOf(trust)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(36), dp(16), dp(24)) }
@@ -73,7 +74,7 @@ class ProfileActivity : Activity() {
             addView(img, LinearLayout.LayoutParams(dp(120), dp(120)))
             addView(LinearLayout(this@ProfileActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(tv(ModelPack.name ?: "Мику", 22f, Color.WHITE, true))
+                addView(tv(nm, 22f, Color.WHITE, true))
                 addView(tv("${st.emoji} ${st.name}", 18f, st.color, true))
                 addView(tv("Доверие ${trust.toInt()}/100", 13f, Color.parseColor("#CCFFEE")))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
@@ -88,11 +89,11 @@ class ProfileActivity : Activity() {
 
         // что влияет
         root.addView(card(tv("Как это работает", 15f, Color.WHITE, true),
-            tv("• Вежливость и обычные просьбы поднимают доверие.\n• Грубость, опасные и незаконные просьбы снижают его.\n• Мелочи (например, странные шутки) почти не влияют, а плохое настроение проходит само, когда общение налаживается.\n• Оценивается только твоё текущее сообщение — история диалога на шкалу не влияет.\n• Если доверие низкое, Мику иногда отказывается что-то делать. Если оно остаётся критическим 7 дней подряд, она предупреждает всю неделю, а затем уходит.\n• Если тебе тяжело и ты пишешь об этом, шкала не меняется: тебе всегда ответят бережно.", 13f, Color.parseColor("#DDFFFF")))) 
+            tv("• Вежливость и обычные просьбы поднимают доверие.\n• Грубость, опасные и незаконные просьбы снижают его.\n• Мелочи (например, странные шутки) почти не влияют, а плохое настроение проходит само, когда общение налаживается.\n• Оценивается только твоё текущее сообщение — история диалога на шкалу не влияет.\n• Если доверие низкое, $nm иногда отказывается что-то делать. Если оно остаётся критическим 7 дней подряд, она предупреждает всю неделю, а затем уходит.\n• Если тебе тяжело и ты пишешь об этом, шкала не меняется: тебе всегда ответят бережно.", 13f, Color.parseColor("#DDFFFF")))) 
 
         // предупреждение
         if (Relationship.critSince(this) > 0L) {
-            root.addView(card(tv("⚠ Мику может уйти", 16f, Color.parseColor("#FF8A80"), true),
+            root.addView(card(tv("⚠ $nm может уйти", 16f, Color.parseColor("#FF8A80"), true),
                 tv("Доверие критическое. Осталось ${Relationship.daysLeft(this)} дн. Подними его до ${Relationship.RECOVER.toInt()}+ обычными просьбами и вежливостью — и отсчёт отменится.", 13f, Color.WHITE)))
         }
 
@@ -110,7 +111,7 @@ class ProfileActivity : Activity() {
             lessonsBox.removeAllViews()
             lessonsBox.addView(tv("🧠 Обучение: ${Lessons.stats(this@ProfileActivity)}", 15f, Color.WHITE, true))
             val rec = Lessons.recent(this@ProfileActivity, 8)
-            lessonsBox.addView(tv(if (rec.isEmpty()) "Пока нет. Мику записывает ошибки и удачные пути сама, а ты можешь научить её правилом: напиши «научись: ...»." else rec.joinToString("\n\n") { "• [${it.first}] ${it.second}" }, 12.5f, Color.parseColor("#DDFFFF")))
+            lessonsBox.addView(tv(if (rec.isEmpty()) "Пока нет. $nm записывает ошибки и удачные пути сама, а ты можешь научить её правилом: напиши «научись: ...»." else rec.joinToString("\n\n") { "• [${it.first}] ${it.second}" }, 12.5f, Color.parseColor("#DDFFFF")))
         }
         fill()
         val clear = Button(this).apply { text = "Забыть уроки"; isAllCaps = false; setTextColor(Color.WHITE); Ui.pressFx(this, Color.GRAY, th.cardFill, Color.GRAY, 36f)
