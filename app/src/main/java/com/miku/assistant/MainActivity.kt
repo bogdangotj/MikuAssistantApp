@@ -441,7 +441,18 @@ class MainActivity : AppCompatActivity() {
         fun section(txt: String, parent: LinearLayout = root, startExpanded: Boolean = false): LinearLayout {
             val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val title = txt.trimStart { !it.isLetterOrDigit() && it != ' ' }.trim()
-            parent.addView(Style.section(this, title))
+            val head = Style.section(this, title)
+            val label = head.getChildAt(0) as TextView
+            var open = startExpanded
+            fun refresh() {
+                content.visibility = if (open) View.VISIBLE else View.GONE
+                label.text = (title + (if (open) "  ▾" else "  ▸")).uppercase()
+                head.alpha = if (open) 1f else 0.8f
+            }
+            head.isClickable = true
+            head.setOnClickListener { open = !open; refresh() }
+            refresh()
+            parent.addView(head)
             parent.addView(content)
             return content
         }

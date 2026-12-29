@@ -28,6 +28,7 @@ class CalendarActivity : Activity() {
     private lateinit var grid: LinearLayout
     private lateinit var detailHost: LinearLayout
     private lateinit var soonHost: LinearLayout
+    private var heroPic: ImageView? = null
 
     private fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -66,7 +67,12 @@ class CalendarActivity : Activity() {
 
     private fun heroCard(): View {
         val card = Style.card(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14f), dp(14f), dp(16f), dp(14f)) }
-        card.addView(ImageView(this).apply { setImageResource(R.drawable.miku_idle); scaleType = ImageView.ScaleType.FIT_CENTER }, LinearLayout.LayoutParams(dp(92f), dp(92f)))
+        val pic = ImageView(this).apply {
+            setImageDrawable(HolidayHat.wrap(this@CalendarActivity, getDrawable(R.drawable.miku_idle)))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        heroPic = pic
+        card.addView(pic, LinearLayout.LayoutParams(dp(92f), dp(92f)))
         val today = Cal.today(prefs)
         val msg = when {
             today.isEmpty() -> "Сегодня обычный день. Но можно сделать его особенным."
@@ -124,19 +130,20 @@ class CalendarActivity : Activity() {
                 val isSel = y == selYear && m == selMonth && d == selDay
                 val isToday = y == today.get(Calendar.YEAR) && m == today.get(Calendar.MONTH) + 1 && d == today.get(Calendar.DAY_OF_MONTH)
                 val hasEv = Cal.on(prefs, y, m, d).isNotEmpty()
-                val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                val cell = android.widget.FrameLayout(this).apply {
                     layoutParams = LinearLayout.LayoutParams(0, dp(46f), 1f)
                     if (isSel) background = Style.shape(Pal.accent, Pal.accent, 14f, 0f, this@CalendarActivity)
                 }
                 val numColor = when { isSel -> Pal.accentDeep; !inMonth -> Color.parseColor("#4A5352"); isToday -> Pal.accent; else -> Pal.text }
-                cell.addView(Style.tv(this, d.toString(), 15.5f, numColor, isSel || isToday || inMonth))
-                val dot = View(this).apply {
-                    background = Style.shape(Pal.accent, Pal.accent, 100f, 0f, this@CalendarActivity)
-                    layoutParams = LinearLayout.LayoutParams(dp(4f), dp(4f)).apply { topMargin = dp(1f) }
-                    visibility = if (hasEv && !isSel) View.VISIBLE else View.INVISIBLE
+                val num = Style.tv(this, d.toString(), 15.5f, numColor, isSel || isToday || inMonth).apply {
+                    gravity = Gravity.CENTER; includeFontPadding = false
                 }
-                cell.addView(dot)
+                cell.addView(num, android.widget.FrameLayout.LayoutParams(-1, -1))
+                val dot = View(this).apply {
+                    background = Style.shape(if (isSel) Pal.accentDeep else Pal.accent, if (isSel) Pal.accentDeep else Pal.accent, 100f, 0f, this@CalendarActivity)
+                    visibility = if (hasEv) View.VISIBLE else View.INVISIBLE
+                }
+                cell.addView(dot, android.widget.FrameLayout.LayoutParams(dp(4f), dp(4f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(5f) })
                 cell.setOnClickListener {
                     selYear = y; selMonth = m; selDay = d
                     if (!inMonth) { viewYear = y; viewMonth = m }
@@ -212,7 +219,10 @@ class CalendarActivity : Activity() {
     private fun toggleCard(): View {
         val card = Style.card(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16f), dp(14f), dp(14f), dp(14f)) }
         card.addView(Style.tv(this, "Праздничные шапки (Новый год, дни рождения)", 14f, Pal.text).apply { }, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(Style.switch(this, prefs.holidayHeaders) { prefs.holidayHeaders = it }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10f) } })
+        card.addView(Style.switch(this, prefs.holidayHeaders) {
+            prefs.holidayHeaders = it
+            heroPic?.setImageDrawable(HolidayHat.wrap(this@CalendarActivity, getDrawable(R.drawable.miku_idle)))
+        }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10f) } })
         return card
     }
 

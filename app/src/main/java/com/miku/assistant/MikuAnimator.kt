@@ -1,5 +1,6 @@
 package com.miku.assistant
 
+import android.graphics.drawable.Drawable
 import android.view.Choreographer
 import android.widget.ImageView
 import kotlin.math.PI
@@ -55,6 +56,11 @@ class MikuAnimator(private val view: ImageView) {
     var onTick: ((dtSec: Float) -> Unit)? = null
 
     val currentId: String get() = overlayAnim?.id ?: cur.id
+
+    /** Показать кадр Мику; с включёнными праздничными шапками поверх рисуется шапка. */
+    private fun showFrame(d: Drawable?) {
+        view.setImageDrawable(HolidayHat.wrap(view.context, d))
+    }
 
     private val callback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -137,7 +143,7 @@ class MikuAnimator(private val view: ImageView) {
             lastFrameIdx = idx
             val nm = a.frames[idx].name
             if (ModelPack.active) {
-                ModelPack.drawableFor(view.context, nm)?.let { view.setImageDrawable(it) }
+                ModelPack.drawableFor(view.context, nm)?.let { showFrame(it) }
             } else {
                 val resId = resCache.getOrPut(nm) {
                     var k = nm
@@ -146,7 +152,7 @@ class MikuAnimator(private val view: ImageView) {
                     while (r == 0 && n++ < 8) { k = ModelPack.fallbackOf(k) ?: "idle"; r = view.resources.getIdentifier("miku_$k", "drawable", view.context.packageName) }
                     r
                 }
-                if (resId != 0) view.setImageResource(resId)
+                if (resId != 0) showFrame(view.context.getDrawable(resId))
             }
         }
         // процедурное движение
