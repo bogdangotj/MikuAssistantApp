@@ -136,7 +136,7 @@ object AgentBrain {
 
     /** Обычный чат с Мику (без действий и скриншотов): история + ответ с Markdown. */
     fun chatReply(prefs: PrefsManager, history: List<Pair<String, String>>, userText: String, attachments: List<ChatAttachment> = emptyList()): String {
-        if (prefs.apiKey.isBlank()) return "Ой, ты ещё не вписал API-ключ в настройках! Загляни в раздел «Нейросеть и API»."
+        if (prefs.apiKey.isBlank() && prefs.provider != "local") return "Ой, ты ещё не вписал API-ключ в настройках! Загляни в раздел «Нейросеть и API»."
         val histText = history.takeLast(prefs.contextTurns).joinToString("\n") { (r, t) ->
             (if (r == "user") "Пользователь" else Theme.agentName()) + ": " + t.take(2000)
         }
@@ -375,8 +375,19 @@ object AgentBrain {
         val all = if (!screenB64.isNullOrBlank()) listOf("image/jpeg" to screenB64) + images else images
         if (pr.id == "gemini") return callGemini(key, model, prompt, all, expectJson)
         val legacy = pr.id == "openai" && prefs.customUrl.isNotBlank() && !prefs.customUrl.contains("openrouter.ai")
-        val url = if (legacy || pr.url.isBlank()) prefs.customUrl else pr.url
-        return callOpenAiCompatible(url, key, model, prompt, all)
+        val rawUrl = when {
+            pr.id == "local" && prefs.customUrl.isNotBlank() -> prefs.customUrl
+            legacy || pr.url.isBlank() -> prefs.customUrl
+            else -> pr.url
+        }
+        return callOpenAiCompatible(chatUrl(rawUrl), key, model, prompt, all)
+    }
+
+    /** Принимает и полный адрес, и базу вида http://127.0.0.1:8765/v1 (как в Local API). */
+    private fun chatUrl(u: String): String {
+        val t = u.trim().trimEnd('/')
+        if (t.isEmpty()) return t
+        return if (t.endsWith("/chat/completions")) t else "$t/chat/completions"
     }
 
     private fun extractJsonObject(raw: String): String {
@@ -434,7 +445,8 @@ object AgentBrain {
                     JSONObject().put("role", "user").put("content", content)
                 ))
             }
-            val res = postJson(url, body.toString(), mapOf("Authorization" to "Bearer $apiKey"))
+            val headers = if (apiKey.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer $apiKey")
+            val res = postJson(url, body.toString(), headers)
             val root = JSONObject(res)
             return root.getJSONArray("choices")
                 .getJSONObject(0)

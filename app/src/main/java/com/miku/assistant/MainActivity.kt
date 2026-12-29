@@ -499,25 +499,10 @@ class MainActivity : AppCompatActivity() {
         root.addView(neonBtn("🪪 Профиль ${Theme.agentName()} и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
         root.addView(neonBtn("📅 Календарь и праздники", teal) { startActivity(Intent(this, CalendarActivity::class.java)) })
 
-        // Статус: строки с янтарной пилюлей «Включить»
-        val secStatus = section("Статус")
-        fun statusRow(label: String, ok: () -> Boolean, fix: () -> Unit) {
-            val b = FxButton.make(this, "🪟 $label", teal, Pal.card, false, false) { fix() }
-            b.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Style.dp(this@MainActivity, 8f) }
-            fun sync() { b.text = "🪟 " + label + (if (ok()) "" else " — нажми, чтобы включить"); b.pill = if (ok()) "Включено" else "Включить" }
-            sync()
-            refreshers.add { sync() }
-            secStatus.addView(b)
-        }
-        statusRow("Поверх окон", { Settings.canDrawOverlays(this) }) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
-        statusRow("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        statusRow("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
-        statusRow("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе «Нейросеть и API»", Toast.LENGTH_SHORT).show() }
-
-        // Вызов Мику
+        // Вызов Мику (над вкладкой «Статус»)
         val summonCard = Style.card(this).apply {
             setPadding(Style.dp(this@MainActivity, 16f), Style.dp(this@MainActivity, 6f), Style.dp(this@MainActivity, 16f), Style.dp(this@MainActivity, 12f))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = Style.dp(this@MainActivity, 14f) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Style.dp(this@MainActivity, 14f) }
         }
         val volSummonCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Вызов голосом по удержанию «Громкость −»"
@@ -533,6 +518,21 @@ class MainActivity : AppCompatActivity() {
             stopService(Intent(this, FloatingMascotService::class.java))
         })
         root.addView(summonCard)
+
+        // Статус: строки с янтарной пилюлей «Включить»
+        val secStatus = section("Статус")
+        fun statusRow(label: String, ok: () -> Boolean, fix: () -> Unit) {
+            val b = FxButton.make(this, "🪟 $label", teal, Pal.card, false, false) { fix() }
+            b.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Style.dp(this@MainActivity, 8f) }
+            fun sync() { b.text = "🪟 " + label + (if (ok()) "" else " — нажми, чтобы включить"); b.pill = if (ok()) "Включено" else "Включить" }
+            sync()
+            refreshers.add { sync() }
+            secStatus.addView(b)
+        }
+        statusRow("Поверх окон", { Settings.canDrawOverlays(this) }) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        statusRow("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        statusRow("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+        statusRow("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе «Нейросеть и API»", Toast.LENGTH_SHORT).show() }
 
         // Справка
         val secHelp = section("📖 Справка")
@@ -590,7 +590,7 @@ class MainActivity : AppCompatActivity() {
         // API & Providers
         val secApi = section("🤖 Нейросеть и API")
         var curProv = Providers.byId(pm.provider)
-        val urlInput = styledInput("URL (только для «Свой» провайдера)", pm.customUrl)
+        val urlInput = styledInput("URL (для «Свой» и Local API, напр. http://127.0.0.1:8765/v1)", pm.customUrl)
         val modelInput = styledInput("Модель", pm.modelName)
         val keyInput = styledInput("API-ключ", pm.apiKey).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -622,7 +622,7 @@ class MainActivity : AppCompatActivity() {
         keyRow.addView(eyeBtn)
         val profNameInput = styledInput("Название профиля (напр. «Groq личный»)", "")
         val profBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun syncUrl() { urlInput.visibility = if (curProv.id == "custom") View.VISIBLE else View.GONE }
+        fun syncUrl() { urlInput.visibility = if (curProv.id == "custom" || curProv.id == "local") View.VISIBLE else View.GONE }
         lateinit var provBtn: FxButton
         fun applyProfileToInputs(pr: KeyProfile) {
             curProv = Providers.byId(pr.provider)
@@ -654,6 +654,7 @@ class MainActivity : AppCompatActivity() {
                     curProv = Providers.all[i]; pm.provider = curProv.id
                     provBtn.text = "🔌 Провайдер: ${curProv.label}"
                     modelInput.setText(curProv.model); syncUrl()
+                    if (curProv.id == "local" && urlInput.text.isBlank()) urlInput.setText(curProv.url)
                 }.show()
         }
         secApi.addView(provBtn)
@@ -663,7 +664,7 @@ class MainActivity : AppCompatActivity() {
         syncUrl()
         fun saveCurrent() {
             pm.provider = curProv.id
-            pm.customUrl = if (curProv.id == "custom") urlInput.text.toString().trim() else ""
+            pm.customUrl = if (curProv.id == "custom" || curProv.id == "local") urlInput.text.toString().trim() else ""
             pm.modelName = modelInput.text.toString().trim()
             pm.apiKey = keyInput.text.toString().trim()
         }

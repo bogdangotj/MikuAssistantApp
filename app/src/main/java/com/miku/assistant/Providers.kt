@@ -20,6 +20,7 @@ object Providers {
         P("sambanova", "SambaNova", "https://api.sambanova.ai/v1/chat/completions", "Meta-Llama-3.3-70B-Instruct"),
         P("nvidia", "NVIDIA NIM", "https://integrate.api.nvidia.com/v1/chat/completions", "meta/llama-3.3-70b-instruct"),
         P("perplexity", "Perplexity", "https://api.perplexity.ai/chat/completions", "sonar"),
+        P("local", "Local API (на этом телефоне)", "http://127.0.0.1:8765/v1/chat/completions", "deepseek-default"),
         P("custom", "Свой (OpenAI-compatible)", "", "")
     )
 

@@ -16,11 +16,47 @@ object HolidayHat {
 }
 
 class HatDrawable(private val base: Drawable) : Drawable() {
-    private val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#D93A3A"); style = Paint.Style.FILL }
-    private val redDark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#A82727"); style = Paint.Style.FILL }
-    private val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F6F7F7"); style = Paint.Style.FILL }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#7A1F1F"); style = Paint.Style.STROKE; strokeWidth = 2f
+    private val red = Paint().apply { color = Color.parseColor("#E23B3B"); style = Paint.Style.FILL; isAntiAlias = false }
+    private val redHi = Paint().apply { color = Color.parseColor("#F25555"); style = Paint.Style.FILL; isAntiAlias = false }
+    private val redDark = Paint().apply { color = Color.parseColor("#A82727"); style = Paint.Style.FILL; isAntiAlias = false }
+    private val white = Paint().apply { color = Color.parseColor("#F7F7F2"); style = Paint.Style.FILL; isAntiAlias = false }
+    private val whiteShade = Paint().apply { color = Color.parseColor("#D3DADD"); style = Paint.Style.FILL; isAntiAlias = false }
+    private val outline = Paint().apply { color = Color.parseColor("#5A1616"); style = Paint.Style.FILL; isAntiAlias = false }
+
+    // Пиксельная сетка шапки: 0 — пусто, 1 — красный, 2 — светлый красный, 3 — тёмный красный,
+    // 4 — белый, 5 — серо-белый (тень), 6 — контур.
+    private val gw = 23
+    private val gh = 15
+    private val grid = Array(gh) { IntArray(gw) }
+
+    init {
+        // Колпак: конус, верхушка справа, основание внизу.
+        for (y in 3..10) {
+            val left = 16 - 2 * (y - 3)
+            val right = 20
+            for (x in left..right) {
+                grid[y][x] = when (x) {
+                    left, right -> 6
+                    left + 1 -> 2
+                    right - 1 -> 3
+                    else -> 1
+                }
+            }
+        }
+        // Белая опушка.
+        for (y in 11..14) {
+            for (x in 2..22) {
+                grid[y][x] = when {
+                    y == 14 || x == 2 || x == 22 -> 6
+                    y == 13 -> 5
+                    else -> 4
+                }
+            }
+        }
+        // Помпон.
+        for (y in 0..2) for (x in 20..22) {
+            grid[y][x] = if (y == 2) 5 else 4
+        }
     }
 
     override fun draw(c: Canvas) {
@@ -29,45 +65,32 @@ class HatDrawable(private val base: Drawable) : Drawable() {
         val b = bounds
         val w = b.width().toFloat(); val h = b.height().toFloat()
         if (w <= 0f || h <= 0f) return
-        fun x(f: Float) = b.left + f * w
-        fun y(f: Float) = b.top + f * h
 
-        // Колпак: красный конус, загнутый к правому верхнему углу головы
-        val cap = Path().apply {
-            moveTo(x(0.35f), y(0.32f))
-            cubicTo(x(0.36f), y(0.18f), x(0.48f), y(0.10f), x(0.64f), y(0.11f))
-            cubicTo(x(0.61f), y(0.18f), x(0.62f), y(0.26f), x(0.67f), y(0.32f))
-            close()
+        val cell = (w * 0.44f) / gw
+        val ox = b.left + w * 0.29f
+        val oy = b.top + h * 0.07f
+
+        for (y in 0 until gh) for (x in 0 until gw) {
+            val p = when (grid[y][x]) {
+                1 -> red
+                2 -> redHi
+                3 -> redDark
+                4 -> white
+                5 -> whiteShade
+                6 -> outline
+                else -> null
+            } ?: continue
+            val l = ox + x * cell
+            val t = oy + y * cell
+            // +1 px перекрытие, чтобы между пикселями не было щелей.
+            c.drawRect(l, t, l + cell + 1f, t + cell + 1f, p)
         }
-        c.drawPath(cap, red)
-        // Тень у основания
-        val shade = Path().apply {
-            moveTo(x(0.37f), y(0.30f)); lineTo(x(0.65f), y(0.30f)); lineTo(x(0.67f), y(0.32f))
-            cubicTo(x(0.62f), y(0.26f), x(0.61f), y(0.18f), x(0.64f), y(0.11f))
-            cubicTo(x(0.55f), y(0.10f), x(0.48f), y(0.13f), x(0.43f), y(0.18f))
-            close()
-        }
-        c.drawPath(shade, redDark)
-        c.drawPath(cap, line)
-
-        // Белая опушка
-        val brL = x(0.31f); val brR = x(0.71f); val brT = y(0.29f); val brB = y(0.36f)
-        c.drawRoundRect(RectF(brL, brT, brR, brB), (brB - brT) * 0.5f, (brB - brT) * 0.5f, white)
-        c.drawRoundRect(RectF(brL, brT, brR, brB), (brB - brT) * 0.5f, (brB - brT) * 0.5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7A1F1F"); style = Paint.Style.STROKE; strokeWidth = 2f
-        })
-
-        // Помпон
-        val px = x(0.655f); val py = y(0.105f); val pr = h * 0.048f
-        c.drawCircle(px, py, pr, white)
-        c.drawCircle(px, py, pr, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7A1F1F"); style = Paint.Style.STROKE; strokeWidth = 2f
-        })
     }
 
     override fun setAlpha(alpha: Int) {
         base.alpha = alpha
-        red.alpha = alpha; redDark.alpha = alpha; white.alpha = alpha; line.alpha = alpha
+        red.alpha = alpha; redHi.alpha = alpha; redDark.alpha = alpha
+        white.alpha = alpha; whiteShade.alpha = alpha; outline.alpha = alpha
         invalidateSelf()
     }
 

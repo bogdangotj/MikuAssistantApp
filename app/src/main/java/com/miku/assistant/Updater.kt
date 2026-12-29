@@ -32,7 +32,16 @@ object Updater {
             }
             val code = conn.responseCode
             if (code == 404) return emptyList<Release>() to "Релиз не найден. Если репозиторий приватный — впиши GitHub-токен для проверки обновлений."
-            if (code == 401 || code == 403) return emptyList<Release>() to "GitHub не принял токен (код $code)."
+            if (code == 401) return emptyList<Release>() to "GitHub не принял токен (код 401)."
+            if (code == 403) {
+                val body = try { conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty() } catch (_: Exception) { "" }
+                val msg = try { JSONObject(body).optString("message") } catch (_: Exception) { "" }
+                return emptyList<Release>() to if (msg.contains("rate limit", ignoreCase = true)) {
+                    "GitHub временно ограничил число запросов (код 403)" + (if (token.isBlank()) ". Без токена лимит маленький — подожди час или впиши GitHub-токен." else ". Попробуй позже.")
+                } else {
+                    "GitHub отказал в доступе (код 403)" + (if (token.isBlank()) "." else ". Проверь GitHub-токен.")
+                }
+            }
             if (code != 200) return emptyList<Release>() to "GitHub ответил кодом $code."
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val arr = org.json.JSONArray(body)
@@ -65,10 +74,38 @@ object Updater {
         }
     }
 
+    /** Запасная проверка без API: редирект github.com/.../releases/latest не тратит лимит API. */
+    private fun fetchLatestViaRedirect(): Release? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15000
+                readTimeout = 15000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "MikuAssistant")
+            }
+            if (conn.responseCode !in 300..399) return null
+            val loc = conn.getHeaderField("Location") ?: return null
+            val tag = loc.trimEnd('/').substringAfterLast('/')
+            if (!VERSION_TAG.matches(tag)) return null
+            val version = tag.removePrefix("v").removePrefix("V")
+            Release(version, "https://github.com/$REPO/releases/download/$tag/MikuAssistant-$version.apk", "")
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
     /** Возвращает (последний релиз, текст ошибки). */
     fun fetchLatest(token: String): Pair<Release?, String?> {
         val (list, err) = fetchReleases(token)
-        if (err != null) return null to err
+        if (err != null) {
+            // Лимит API или сети: пробуем обычную страницу последнего релиза.
+            val rel = fetchLatestViaRedirect()
+            if (rel != null) return rel to null
+            return null to err
+        }
         val best = list.firstOrNull() ?: return null to "Не найдено релиза с APK и версией вида 1.0.3."
         return best to null
     }
