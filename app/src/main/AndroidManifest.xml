@@ -57,6 +57,8 @@
 
         <activity android:name=".ProfileActivity" android:exported="false" android:label="Профиль Мику" />
 
+        <activity android:name=".CalendarActivity" android:exported="false" android:label="Календарь" />
+
         <activity
             android:name=".ChatActivity"
             android:exported="false"

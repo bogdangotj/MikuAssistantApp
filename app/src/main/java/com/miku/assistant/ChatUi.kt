@@ -79,7 +79,7 @@ object ChatUi {
         col.addView(TextView(ctx).apply {
             setText(sp, TextView.BufferType.SPANNABLE)
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(Pal.text)
             setLineSpacing(0f, 1.15f)
             this.maxWidth = maxWidth
         })
@@ -90,7 +90,7 @@ object ChatUi {
         fun px(v: Int) = (v * d).toInt()
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = Ui.shape(Color.parseColor("#11181C"), Theme.alpha(th.accent, 0x66), 14f * d, 2)
+            background = Ui.shape(Color.parseColor("#151A19"), Pal.cardStroke, 14f * d, 1)
             setPadding(px(12), px(8), px(12), px(10))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = px(4); bottomMargin = px(4)

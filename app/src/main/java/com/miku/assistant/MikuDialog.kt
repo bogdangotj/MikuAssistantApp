@@ -37,27 +37,22 @@ class MikuDialog private constructor(
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         setCancelable(cancelable)
-        val th = Theme.compute()
-        val accent = th.accent
-        val pink = th.accent2
+        val accent = Pal.accent
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(th.heroFill, Theme.mix(th.heroFill, Color.BLACK, 0.35f))
-            ).apply { cornerRadius = dp(36f).toFloat(); setStroke(dp(2.5f), Theme.alpha(accent, 0xB0)) }
-            setPadding(dp(26f), dp(24f), dp(26f), dp(22f))
+            background = GradientDrawable().apply {
+                setColor(Pal.card); cornerRadius = dp(24f).toFloat(); setStroke(dp(1f).coerceAtLeast(1), Pal.cardStroke)
+            }
+            setPadding(dp(22f), dp(20f), dp(22f), dp(18f))
         }
         card.addView(View(ctx).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(accent, pink)).apply {
-                cornerRadius = dp(4f).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(56f), dp(7f)).apply { bottomMargin = dp(14f) }
+            background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(4f).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(dp(40f), dp(5f)).apply { bottomMargin = dp(14f) }
         })
         if (titleText.isNotBlank()) {
             card.addView(TextView(ctx).apply {
                 text = titleText
-                setTextColor(Color.WHITE)
+                setTextColor(Pal.text)
                 textSize = 18.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setLineSpacing(0f, 1.15f)
@@ -66,7 +61,7 @@ class MikuDialog private constructor(
         if (messageText.isNotBlank()) {
             val tv = TextView(ctx).apply {
                 text = messageText
-                setTextColor(Color.parseColor("#E2EEF2"))
+                setTextColor(Pal.text)
                 textSize = 14.5f
                 setLineSpacing(dp(2f).toFloat(), 1.15f)
                 if (titleText.isNotBlank()) setPadding(0, dp(10f), 0, 0)
@@ -78,13 +73,14 @@ class MikuDialog private constructor(
         items?.forEachIndexed { i, s ->
             val row = TextView(ctx).apply {
                 text = s
-                setTextColor(Ui.lighten(accent, 0.55f))
-                textSize = 15f
-                setPadding(dp(18f), dp(14f), dp(18f), dp(14f))
+                setTextColor(Pal.text)
+                textSize = 14.5f
+                setPadding(dp(16f), dp(13f), dp(16f), dp(13f))
                 isClickable = true
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.tint(accent), Ui.tint(accent, true))).apply {
-                    cornerRadius = dp(18f).toFloat()
-                    setStroke(dp(1.5f), Theme.alpha(accent, 0x66))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#222928"))
+                    cornerRadius = dp(14f).toFloat()
+                    setStroke(dp(1f).coerceAtLeast(1), Pal.cardStroke)
                 }
                 setOnClickListener {
                     dismiss()
@@ -115,16 +111,14 @@ class MikuDialog private constructor(
                     setPadding(dp(18f), dp(11f), dp(18f), dp(11f))
                     isClickable = true
                     if (b.primary) {
-                        setTextColor(Color.WHITE)
-                        background = GradientDrawable(
-                            GradientDrawable.Orientation.TL_BR,
-                            intArrayOf(Ui.lighten(accent, 0.05f), Ui.darken(accent, 0.5f))
-                        ).apply { cornerRadius = dp(22f).toFloat(); setStroke(dp(1.5f), Ui.lighten(accent, 0.25f)) }
+                        setTextColor(Pal.accentDeep)
+                        background = GradientDrawable().apply { setColor(accent); cornerRadius = dp(100f).toFloat() }
                     } else {
-                        setTextColor(Ui.lighten(accent, 0.55f))
-                        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Ui.tint(accent, true), Ui.tint(accent))).apply {
-                            cornerRadius = dp(22f).toFloat()
-                            setStroke(dp(1.5f), Theme.alpha(accent, 0x66))
+                        setTextColor(Pal.accent)
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#222928"))
+                            cornerRadius = dp(100f).toFloat()
+                            setStroke(dp(1f).coerceAtLeast(1), Pal.cardStroke)
                         }
                     }
                     setOnClickListener {

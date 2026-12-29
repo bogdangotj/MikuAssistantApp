@@ -153,6 +153,16 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean("root_enabled", false)
         set(v) = prefs.edit().putBoolean("root_enabled", v).apply()
 
+    /** Оформление: праздничные шапки (Новый год, дни рождения) в шапке приложения. */
+    var holidayHeaders: Boolean
+        get() = prefs.getBoolean("holiday_headers", true)
+        set(v) = prefs.edit().putBoolean("holiday_headers", v).apply()
+
+    /** Свои даты календаря: [{"title":"...","day":1,"month":1,"year":0}]. year=0 — каждый год. */
+    var calendarEvents: String
+        get() = prefs.getString("calendar_events", "[]") ?: "[]"
+        set(v) = prefs.edit().putString("calendar_events", v).apply()
+
     fun wipeAll() { prefs.edit().clear().apply() }
 
     fun getHistory(): List<Pair<String, String>> {

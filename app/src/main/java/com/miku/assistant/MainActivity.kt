@@ -395,6 +395,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Чекбокс в тёмном стиле (бирюзовая галочка, светлый текст). */
+    private fun styledCheckBox(c: CheckBox): CheckBox {
+        c.setTextColor(Pal.text); c.textSize = 14f
+        c.buttonTintList = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Pal.accent, Pal.muted))
+        return c
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pm = PrefsManager(this)
@@ -422,53 +431,26 @@ class MainActivity : AppCompatActivity() {
         val pink = th.accent2
 
         val scroll = ScrollView(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(th.bg0, th.bg1, th.bg2)
-            )
+            background = Style.bg(this@MainActivity)
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 48, 40, 300)
-        }
-
-        fun header(txt: String): TextView = TextView(this).apply {
-            text = txt
-            setTextColor(th.inkDark)
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(4, 36, 0, 10)
-            compoundDrawablePadding = 16
-            setCompoundDrawablesRelativeWithIntrinsicBounds(GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(teal, pink)).apply { setSize(9, 44); cornerRadius = 6f }, null, null, null)
+            setPadding(Style.dp(this@MainActivity, 18f), Style.dp(this@MainActivity, 26f), Style.dp(this@MainActivity, 18f), Style.dp(this@MainActivity, 130f))
         }
 
         fun section(txt: String, parent: LinearLayout = root, startExpanded: Boolean = false): LinearLayout {
             val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            var open = startExpanded
-            lateinit var h: TextView
-            fun refresh() {
-                content.visibility = if (open) View.VISIBLE else View.GONE
-                h.text = txt + (if (open) "  ▾" else "  ▸")
-            }
-            h = header(txt).apply { setOnClickListener { open = !open; refresh() } }
-            refresh()
-            parent.addView(h)
+            val title = txt.trimStart { !it.isLetterOrDigit() && it != ' ' }.trim()
+            parent.addView(Style.section(this, title))
             parent.addView(content)
             return content
         }
 
-        fun styledInput(hintText: String, value: String): EditText = EditText(this).apply {
-            hint = hintText
-            setText(value)
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#80CBD5E1"))
-            background = neonBox(cardFill, th.stroke, 20f)
-            setPadding(24, 20, 24, 20)
-        }
+        fun styledInput(hintText: String, value: String): EditText = Style.input(this, hintText, value)
 
         fun neonBtn(txt: String, borderColor: Int, onClick: (FxButton) -> Unit): FxButton {
-            return FxButton.make(this, txt, borderColor, Ui.tint(borderColor, borderColor == pink), false, true, onClick).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 14, 0, 0) }
+            return FxButton.make(this, txt, borderColor, Pal.card, false, true, onClick).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = Style.dp(this@MainActivity, 8f) }
             }
         }
 
@@ -477,45 +459,64 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { heroAnim?.react("happy") }
         }
         heroAnim = MikuAnimator(heroImg).also { it.minFrameMs = 33L; it.play("idle") }
+        val heroName = if (ModelPack.active) ModelPack.name?.takeIf { it.isNotBlank() } ?: "Miku" else "Miku"
+        val heroDesc = if (ModelPack.active) ModelPack.description?.takeIf { it.isNotBlank() } ?: "Помощница на экране: видит, управляет телефоном, играет и рисует" else "Помощница на экране: видит, управляет телефоном, играет и рисует"
         val heroText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(TextView(this@MainActivity).apply { text = if (ModelPack.active) (ModelPack.name ?: "Miku") + " Assistant" else "Miku AI Assistant"; setTextColor(Color.WHITE); textSize = 22f; typeface = Typeface.DEFAULT_BOLD })
-            addView(TextView(this@MainActivity).apply { text = if (ModelPack.active) ModelPack.description?.takeIf { it.isNotBlank() } ?: "Живая чиби-помощница: видит экран, управляет телефоном, играет и рисует" else "Живая чиби-помощница: видит экран, управляет телефоном, играет и рисует"; setTextColor(Ui.lighten(th.accent, 0.7f)); textSize = 12.5f; setPadding(0, 6, 0, 0) })
+            addView(TextView(this@MainActivity).apply { text = heroName; setTextColor(Pal.text); textSize = 24f; typeface = Typeface.DEFAULT_BOLD })
+            addView(TextView(this@MainActivity).apply { text = heroDesc; setTextColor(Pal.muted); textSize = 13f; setPadding(0, Style.dp(this@MainActivity, 6f), 0, 0) })
+            val todo = listOf(Settings.canDrawOverlays(this@MainActivity), AssistantAccessibilityService.instance != null, NotifStore.isEnabled(this@MainActivity), pm.apiKey.isNotBlank()).count { !it }
+            addView(TextView(this@MainActivity).apply {
+                text = if (todo > 0) "Осталось настроить: $todo" else "Всё готово к работе"
+                setTextColor(Pal.amber); textSize = 13f; setPadding(0, Style.dp(this@MainActivity, 10f), 0, 0)
+            })
         }
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            background = Ui.shape(th.heroFill, th.heroStroke, 56f, 3)
-            setPadding(28, 24, 32, 24)
-            addView(heroImg, LinearLayout.LayoutParams(260, 260))
-            addView(heroText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = 20 })
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#1C2E2B"), Color.parseColor("#161D1C"))).apply {
+                cornerRadius = Style.dp(this@MainActivity, 24f).toFloat()
+                setStroke(Style.dp(this@MainActivity, 1.2f).coerceAtLeast(1), Color.parseColor("#2F4E48"))
+            }
+            setPadding(Style.dp(this@MainActivity, 12f), Style.dp(this@MainActivity, 12f), Style.dp(this@MainActivity, 16f), Style.dp(this@MainActivity, 12f))
+            addView(heroImg, LinearLayout.LayoutParams(Style.dp(this@MainActivity, 148f), Style.dp(this@MainActivity, 148f)))
+            addView(heroText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = Style.dp(this@MainActivity, 12f) })
         }
         root.addView(hero)
+        root.addView(spacer(this, 14f))
         root.addView(neonBtn("💬 Чат с ${Theme.agentName()}", teal) { startActivity(Intent(this, ChatActivity::class.java)) })
         root.addView(neonBtn("🪪 Профиль ${Theme.agentName()} и отношения", pink) { startActivity(Intent(this, ProfileActivity::class.java)) })
+        root.addView(neonBtn("📅 Календарь и праздники", teal) { startActivity(Intent(this, CalendarActivity::class.java)) })
 
-        // Вызов Мику — всегда сверху, вне разделов
-        val summonCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.shape(th.heroFill, th.heroStroke, 40f, 3)
-            setPadding(28, 20, 28, 24)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 16 }
+        // Статус: строки с янтарной пилюлей «Включить»
+        val secStatus = section("Статус")
+        fun statusRow(label: String, ok: () -> Boolean, fix: () -> Unit) {
+            val b = FxButton.make(this, "🪟 $label", teal, Pal.card, false, false) { fix() }
+            b.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Style.dp(this@MainActivity, 8f) }
+            fun sync() { b.text = "🪟 " + label + (if (ok()) "" else " — нажми, чтобы включить"); b.pill = if (ok()) "Включено" else "Включить" }
+            sync()
+            refreshers.add { sync() }
+            secStatus.addView(b)
         }
-        val volSummonCheck = CheckBox(this).apply {
-            text = "🔊 Вызов голосом по удержанию «Громкость −»"
-            setTextColor(Color.WHITE)
+        statusRow("Поверх окон", { Settings.canDrawOverlays(this) }) { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
+        statusRow("Спец. возможности (управление и зрение)", { AssistantAccessibilityService.instance != null }) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        statusRow("Доступ к уведомлениям", { NotifStore.isEnabled(this) }) { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+        statusRow("API-ключ нейросети", { pm.apiKey.isNotBlank() }) { Toast.makeText(this, "Впиши ключ в разделе «Нейросеть и API»", Toast.LENGTH_SHORT).show() }
+
+        // Вызов Мику
+        val summonCard = Style.card(this).apply {
+            setPadding(Style.dp(this@MainActivity, 16f), Style.dp(this@MainActivity, 6f), Style.dp(this@MainActivity, 16f), Style.dp(this@MainActivity, 12f))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = Style.dp(this@MainActivity, 14f) }
+        }
+        val volSummonCheck = styledCheckBox(CheckBox(this)).apply {
+            text = "Вызов голосом по удержанию «Громкость −»"
             isChecked = pm.volumeButtonSummon
             setOnCheckedChangeListener { _, v -> pm.volumeButtonSummon = v }
-            setPadding(0, 0, 0, 4)
         }
         summonCard.addView(volSummonCheck)
-        summonCard.addView(neonBtn("✨ ВЫЗВАТЬ МИКУ НА ЭКРАН", pink) {
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Сначала выдайте разрешение поверх окон", Toast.LENGTH_SHORT).show()
-                return@neonBtn
-            }
-            startForegroundService(Intent(this, FloatingMascotService::class.java))
-            finish()
+        summonCard.addView(Style.primary(this, "Вызвать ${Theme.agentName()} на экран") {
+            if (!Settings.canDrawOverlays(this)) Toast.makeText(this, "Сначала выдайте разрешение поверх окон", Toast.LENGTH_SHORT).show()
+            else { startForegroundService(Intent(this, FloatingMascotService::class.java)); finish() }
         })
         summonCard.addView(neonBtn("🌙 Убрать ${Theme.agentName()} (остановить сервис)", Color.GRAY) {
             stopService(Intent(this, FloatingMascotService::class.java))
@@ -524,8 +525,8 @@ class MainActivity : AppCompatActivity() {
 
         // Справка
         val secHelp = section("📖 Справка")
-        val linkColor = Color.parseColor("#0B4FD1")
-        val helpText = Color.parseColor("#0B1B2B")
+        val linkColor = Pal.accent
+        val helpText = Pal.muted
         fun linkText(txt: String, link: String, url: String): TextView {
             val sp = android.text.SpannableString(txt)
             val start = txt.indexOf(link)
@@ -559,12 +560,12 @@ class MainActivity : AppCompatActivity() {
         // Обновления
         val secUpd = section("🔄 Обновления")
         val verNow = Updater.currentVersion(this)
-        secUpd.addView(TextView(this).apply { text = "Текущая версия: $verNow"; setTextColor(th.inkMid); textSize = 13f; setPadding(4, 0, 0, 6) })
+        secUpd.addView(TextView(this).apply { text = "Текущая версия: $verNow"; setTextColor(Pal.muted); textSize = 13f; setPadding(4, 0, 0, 6) })
         val ghTokenInput = styledInput("GitHub-токен (необязательно, если репозиторий публичный)", pm.githubToken)
         secUpd.addView(ghTokenInput)
-        val autoUpdCheck = CheckBox(this).apply {
+        val autoUpdCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Автопроверка обновлений раз в день (всплывашка в приложении или уведомление)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.autoUpdateCheck
             setOnCheckedChangeListener { _, v -> pm.autoUpdateCheck = v; UpdateCheck.schedule(this@MainActivity) }
         }
@@ -573,7 +574,7 @@ class MainActivity : AppCompatActivity() {
             pm.githubToken = ghTokenInput.text.toString().trim()
             checkUpdates(pm.githubToken)
         })
-        secUpd.addView(TextView(this).apply { text = "Если версия на GitHub новее, ${Theme.agentName()} предложит установить APK. С root или Shizuku установка пройдёт сразу; иначе попросит разрешение на установку."; setTextColor(th.inkMid); textSize = 12f; setPadding(6, 10, 0, 0) })
+        secUpd.addView(TextView(this).apply { text = "Если версия на GitHub новее, ${Theme.agentName()} предложит установить APK. С root или Shizuku установка пройдёт сразу; иначе попросит разрешение на установку."; setTextColor(Pal.muted); textSize = 12f; setPadding(6, 10, 0, 0) })
 
         // API & Providers
         val secApi = section("🤖 Нейросеть и API")
@@ -586,7 +587,8 @@ class MainActivity : AppCompatActivity() {
         }
         val eyeBtn = Button(this).apply {
             text = "👁"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
-            background = neonBox(cardFill, th.stroke, 20f)
+            background = Style.shape(Pal.inputBg, Pal.cardStroke, 12f, 1f, this@MainActivity)
+            setTextColor(Pal.accent)
             minWidth = 0; minimumWidth = 0
             setOnClickListener {
                 val hidden = keyInput.transformationMethod is android.text.method.PasswordTransformationMethod
@@ -665,7 +667,7 @@ class MainActivity : AppCompatActivity() {
             profNameInput.setText(""); refreshProfiles()
             Toast.makeText(this, "Профиль «$name» сохранён", Toast.LENGTH_SHORT).show()
         })
-        secProfiles.addView(TextView(this).apply { text = "Тап по профилю — включить, долгий тап — удалить"; setTextColor(th.inkMid); textSize = 12f; setPadding(6, 10, 0, 0) })
+        secProfiles.addView(TextView(this).apply { text = "Тап по профилю — включить, долгий тап — удалить"; setTextColor(Pal.muted); textSize = 12f; setPadding(6, 10, 0, 0) })
         secProfiles.addView(profBox)
         refreshProfiles()
 
@@ -703,52 +705,52 @@ class MainActivity : AppCompatActivity() {
             btn.text = "Энергосбережение: ${pModes[pwIdx].second}"
         })
 
-        val safeCheck = CheckBox(this).apply {
+        val safeCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Безопасный режим (подтверждать важные действия)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.safeMode
             setOnCheckedChangeListener { _, v -> pm.safeMode = v }
         }
-        val beepCheck = CheckBox(this).apply {
+        val beepCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Писк текста в стиле Undertale"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.beepEnabled
             setOnCheckedChangeListener { _, v -> pm.beepEnabled = v }
         }
-        val voiceLoopCheck = CheckBox(this).apply {
+        val voiceLoopCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Непрерывный голосовой диалог"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.voiceLoop
             setOnCheckedChangeListener { _, v -> pm.voiceLoop = v }
         }
-        val ttsCheck = CheckBox(this).apply {
+        val ttsCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Озвучивать ответы голосом (TTS)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.ttsEnabled
             setOnCheckedChangeListener { _, v -> pm.ttsEnabled = v }
         }
-        val askCheck = CheckBox(this).apply {
+        val askCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Сначала спрашивать, а не нажимать самой (если не просили)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.askFirst
             setOnCheckedChangeListener { _, v -> pm.askFirst = v }
         }
-        val notifCheck = CheckBox(this).apply {
+        val notifCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Рассказывать об уведомлениях после включения экрана"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.notifDigest
             setOnCheckedChangeListener { _, v -> pm.notifDigest = v }
         }
-        val notifAiCheck = CheckBox(this).apply {
+        val notifAiCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Пересказывать уведомления нейросетью (текст уходит провайдеру; иначе — локально)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.notifAI
             setOnCheckedChangeListener { _, v -> pm.notifAI = v }
         }
         secModes.addView(safeCheck)
-        val rootCheck = CheckBox(this).apply {
+        val rootCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Разрешить root-команды (только на рутованном телефоне; опасные команды запрещены)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.rootEnabled
             setOnCheckedChangeListener { _, v -> pm.rootEnabled = v }
         }
@@ -760,9 +762,9 @@ class MainActivity : AppCompatActivity() {
         secModes.addView(ttsCheck)
         secModes.addView(voiceLoopCheck)
 
-        val momentsCheck = CheckBox(this).apply {
+        val momentsCheck = styledCheckBox(CheckBox(this)).apply {
             text = "Разрешить ${Theme.agentName()} иногда сохранять интересные скриншоты в Pictures/Miku Moments (по согласию)"
-            setTextColor(th.inkDark)
+            setTextColor(Pal.text)
             isChecked = pm.saveMikuMoments
             setOnCheckedChangeListener { _, enabled ->
                 pm.saveMikuMoments = enabled
@@ -773,9 +775,10 @@ class MainActivity : AppCompatActivity() {
 
         val volLabel = TextView(this).apply {
             text = "Громкость писка: ${pm.beepVolume}%"
-            setTextColor(th.inkMid)
+            setTextColor(Pal.muted)
         }
         val volBar = SeekBar(this).apply {
+            Style.tintSlider(this)
             max = 100
             progress = pm.beepVolume
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -789,9 +792,10 @@ class MainActivity : AppCompatActivity() {
         }
         val spdLabel = TextView(this).apply {
             text = "Задержка печати: ${pm.typeSpeedMs} мс/буква"
-            setTextColor(th.inkMid)
+            setTextColor(Pal.muted)
         }
         val spdBar = SeekBar(this).apply {
+            Style.tintSlider(this)
             max = 80
             progress = pm.typeSpeedMs
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -824,8 +828,9 @@ class MainActivity : AppCompatActivity() {
             persInput.setText(presets[prIdx]); pm.personality = presets[prIdx]
             btn.text = "🎭 Пресет характера: ${presetNames[prIdx]}"
         })
-        val ctxLabel = TextView(this).apply { text = "Память диалога: ${pm.contextTurns} реплик"; setTextColor(th.inkMid); setPadding(4, 16, 0, 0) }
+        val ctxLabel = TextView(this).apply { text = "Память диалога: ${pm.contextTurns} реплик"; setTextColor(Pal.muted); setPadding(4, 16, 0, 0) }
         val ctxBar = SeekBar(this).apply {
+            Style.tintSlider(this)
             max = 114; progress = pm.contextTurns - 6
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, f: Boolean) { pm.contextTurns = p + 6; ctxLabel.text = "Память диалога: ${p + 6} реплик" }
@@ -848,7 +853,7 @@ class MainActivity : AppCompatActivity() {
 
         // Своя модель
         val secModel = section("🎨 Моя модель ${Theme.agentName()}")
-        val modelStatus = TextView(this).apply { setTextColor(th.inkMid); setPadding(4, 0, 0, 4) }
+        val modelStatus = TextView(this).apply { setTextColor(Pal.muted); setPadding(4, 0, 0, 4) }
         refreshers.add { modelStatus.text = if (ModelPack.active) "Сейчас: «${ModelPack.name}» (${ModelPack.frames.size} кадров)" + (ModelPack.description?.let { " — $it" } ?: "") else "Сейчас: стандартная Мику" }
         secModel.addView(modelStatus)
         secModel.addView(neonBtn("📚 Мои модели (сохранённые)", teal) {
@@ -877,7 +882,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         val secSave = section("☁ Резервное копирование и восстановление")
-        val lessonsStatus = TextView(this).apply { setTextColor(th.inkMid); setPadding(4, 0, 0, 4) }
+        val lessonsStatus = TextView(this).apply { setTextColor(Pal.muted); setPadding(4, 0, 0, 4) }
         refreshers.add { lessonsStatus.text = "Обучение: ${Lessons.stats(this)}" }
         secSave.addView(lessonsStatus)
         secSave.addView(neonBtn("📤 Экспорт всех данных и ${Theme.agentName()}", teal) { backupWithKeys = true; saveFull.launch("miku_backup.json") })
@@ -888,7 +893,7 @@ class MainActivity : AppCompatActivity() {
 
         // Голос
         val secVoice = section("🎙 Голос ${Theme.agentName()}")
-        val voiceStatus = TextView(this).apply { setTextColor(th.inkMid); setPadding(4, 0, 0, 4) }
+        val voiceStatus = TextView(this).apply { setTextColor(Pal.muted); setPadding(4, 0, 0, 4) }
         refreshers.add { voiceStatus.text = when (VoiceEngine.mode) {
             "builtin" -> "Сейчас: встроенный голос ${Theme.agentName()} (чирпы по буквам + высокий системный голос)"
             "samples" -> "Сейчас: «${VoiceEngine.name}» — свои звуки"
@@ -961,13 +966,13 @@ class MainActivity : AppCompatActivity() {
             val pg = ModulesUi.build(this, th, PrefsManager(this),
                 { pickModule.launch(arrayOf("application/json", "text/plain", "*/*")) },
                 { buildModules() })
-            pg.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.bg0, th.bg1, th.bg2))
+            pg.background = Style.bg(this@MainActivity)
             pg.visibility = if (modulesPage?.visibility == View.VISIBLE) View.VISIBLE else View.GONE
             modulesPage = pg; pages.addView(pg, 1)
         }
         modulesRebuild = { buildModules() }
         buildModules()
-        val tabs = TabBar(this, listOf(Ic.GEAR to "Главная", Ic.PLUG to "Модули"), th.accent, th.accent2, tabDark) { i ->
+        val tabs = TabBar(this, listOf(Ic.GEAR to "Главная", Ic.PLUG to "Модули"), Pal.accent, Pal.accent, tabDark) { i ->
             val show = if (i == 0) scroll else modulesPage!!; val hide = if (i == 0) modulesPage!! else scroll
             hide.animate().alpha(0f).setDuration(120).withEndAction { hide.visibility = View.GONE; hide.alpha = 1f }.start()
             show.alpha = 0f; show.visibility = View.VISIBLE; show.translationX = if (i == 0) -40f else 40f
@@ -975,7 +980,7 @@ class MainActivity : AppCompatActivity() {
         }
         shell.addView(pages, android.widget.FrameLayout.LayoutParams(-1, -1))
         val dd = resources.displayMetrics.density
-        shell.addView(tabs, android.widget.FrameLayout.LayoutParams((240 * dd).toInt(), (64 * dd).toInt(), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (18 * dd).toInt() })
+        shell.addView(tabs, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (68 * dd).toInt(), Gravity.BOTTOM))
         setContentView(shell)
         UpdateCheck.schedule(this)
         if (intent?.getBooleanExtra(UpdateCheck.EXTRA_OPEN_UPDATE, false) == true) {

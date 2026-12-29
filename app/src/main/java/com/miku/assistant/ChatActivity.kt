@@ -82,7 +82,7 @@ class ChatActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.bg0, th.bg1, th.bg2))
+            background = Style.bg(this@ChatActivity)
             fitsSystemWindows = true
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
@@ -90,23 +90,23 @@ class ChatActivity : AppCompatActivity() {
         // Верхняя панель: назад, заголовок, очистить историю
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val back = Button(this).apply {
-            text = "←"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
+            text = "‹"; isAllCaps = false; setTextColor(Pal.text); textSize = 24f
             minWidth = 0; minimumWidth = 0
-            Ui.pressFx(this, th.accent, th.cardFill, th.accent, 40f)
+            Ui.pressFx(this, Pal.accent, Pal.card, Pal.cardStroke, 40f)
             setOnClickListener { finish() }
         }
         bar.addView(back)
         bar.addView(TextView(this).apply {
-            text = "💬 Чат с ${Theme.agentName()}"
-            textSize = 18f
+            text = "Чат с ${Theme.agentName()}"
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Pal.text)
             setPadding(dp(10), 0, dp(10), 0)
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val clear = Button(this).apply {
-            text = "Очистить"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 12f
+            text = "Очистить"; isAllCaps = false; setTextColor(Pal.muted); textSize = 12f
             minWidth = 0; minimumWidth = 0
-            Ui.pressFx(this, th.accent, th.cardFill, th.accent, 40f)
+            Ui.pressFx(this, Pal.accent, Pal.card, Pal.cardStroke, 40f)
             setOnClickListener { confirmClear() }
         }
         bar.addView(clear)
@@ -125,8 +125,8 @@ class ChatActivity : AppCompatActivity() {
         attachChip = TextView(this).apply {
             visibility = View.GONE
             textSize = 12f
-            setTextColor(Ui.lighten(th.accent, 0.5f))
-            background = Ui.shape(th.cardFill, th.stroke, 30f, 2)
+            setTextColor(Pal.accent)
+            background = Ui.shape(Pal.badgeBg, Pal.cardStroke, 30f, 1)
             setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener { clearAttachment() }
         }
@@ -137,35 +137,35 @@ class ChatActivity : AppCompatActivity() {
         // Ввод
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val plus = Button(this).apply {
-            text = "+"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 20f
+            text = "+"; isAllCaps = false; setTextColor(Pal.accent); textSize = 20f
             minWidth = 0; minimumWidth = 0
-            Ui.pressFx(this, th.accent, th.cardFill, th.accent, 40f)
+            Ui.pressFx(this, Pal.accent, Pal.card, Pal.cardStroke, 40f)
             setOnClickListener { showAttachMenu() }
         }
         row.addView(plus)
         input = EditText(this).apply {
             hint = "Сообщение ${Theme.agentName()}…"
-            setHintTextColor(Theme.alpha(Color.WHITE, 0x99))
-            setTextColor(Color.WHITE)
+            setHintTextColor(Pal.muted)
+            setTextColor(Pal.text)
             textSize = 15f
             maxLines = 4
             minHeight = dp(44)
-            background = Ui.shape(th.cardFill, th.stroke, 40f, 2)
+            background = Ui.shape(Pal.inputBg, Pal.cardStroke, 24f, 1)
             setPadding(dp(16), dp(10), dp(16), dp(10))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) }
         }
         row.addView(input)
         micBtn = Button(this).apply {
-            text = "🎤"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 16f
+            text = "🎤"; isAllCaps = false; setTextColor(Pal.text); textSize = 16f
             minWidth = 0; minimumWidth = 0
-            Ui.pressFx(this, th.accent, th.cardFill, th.accent, 40f)
+            Ui.pressFx(this, Pal.accent, Pal.card, Pal.cardStroke, 40f)
             setOnClickListener { toggleVoiceInput() }
         }
         row.addView(micBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
         sendBtn = Button(this).apply {
-            text = "➤"; isAllCaps = false; setTextColor(Color.WHITE); textSize = 18f
+            text = "➤"; isAllCaps = false; setTextColor(Pal.accentDeep); textSize = 18f
             minWidth = 0; minimumWidth = 0
-            Ui.pressFx(this, th.accent, Ui.tint(th.accent, true), th.accent, 40f)
+            Ui.pressFx(this, Pal.accent, Pal.accent, Pal.accent, 40f)
             setOnClickListener { send() }
         }
         row.addView(sendBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
@@ -439,9 +439,9 @@ class ChatActivity : AppCompatActivity() {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Ui.shape(
-                if (isUser) Ui.tint(th.accent, true) else th.cardFill,
-                if (isUser) th.accent else th.stroke,
-                40f, 2
+                if (isUser) Pal.accent else Pal.card,
+                if (isUser) Pal.accent else Pal.cardStroke,
+                22f, 1
             )
             setPadding(dp(14), dp(10), dp(14), dp(10))
             setOnLongClickListener {
@@ -471,7 +471,7 @@ class ChatActivity : AppCompatActivity() {
             if (text.isNotBlank()) bubble.addView(TextView(this).apply {
                 this.text = text
                 textSize = 15f
-                setTextColor(Color.WHITE)
+                setTextColor(Pal.accentDeep)
                 setLineSpacing(0f, 1.15f)
                 maxWidth = maxW
             })

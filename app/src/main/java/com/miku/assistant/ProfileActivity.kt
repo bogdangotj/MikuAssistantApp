@@ -11,7 +11,7 @@ import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.*
 
-/** Профиль агента: шкала доверия со стрелкой, состояние, статистика, уроки. */
+/** Профиль агента: шкала доверия со стрелкой, состояние, статистика, уроки. Тёмный стиль. */
 class GaugeView(ctx: Context) : View(ctx) {
     var value = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -26,7 +26,7 @@ class GaugeView(ctx: Context) : View(ctx) {
             c.drawText(Relationship.STATES[i].emoji, (l + r) / 2, top + bh + 40f, p)
         }
         val x = pad + w * value / 100f
-        p.color = Color.parseColor("#102A2E")
+        p.color = Color.parseColor("#101414")
         val path = Path().apply { moveTo(x, top - 4f); lineTo(x - 18f, top - 34f); lineTo(x + 18f, top - 34f); close() }
         c.drawPath(path, p)
         p.textSize = 34f; p.textAlign = Paint.Align.CENTER
@@ -45,77 +45,86 @@ class ProfileActivity : Activity() {
         val nm = Theme.agentName()
         val trust = Relationship.trust(this)
         val st = Relationship.stateOf(trust)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(36), dp(16), dp(24)) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(28), dp(18), dp(40)) }
         val scroll = ScrollView(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.bg0, th.bg1, th.bg2))
+            background = Style.bg(this@ProfileActivity)
             addView(root)
         }
-        fun tv(t: String, size: Float = 14f, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply {
+        fun tv(t: String, size: Float = 14f, color: Int = Pal.text, bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(3), 0, dp(3))
         }
-        fun card(vararg v: View) = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.shape(th.cardFill, th.heroStroke, dp(22).toFloat(), 3)
-            setPadding(dp(16), dp(12), dp(16), dp(14))
+        fun card(vararg v: View) = Style.card(this).apply {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             v.forEach { addView(it) }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
         }
 
-        // шапка
-        val back = Button(this).apply { text = "← Назад"; setTextColor(Color.WHITE); isAllCaps = false; Ui.pressFx(this, th.accent, th.cardFill, th.accent, 40f); setOnClickListener { finish() } }
-        root.addView(back, LinearLayout.LayoutParams(-2, -2))
+        // шапка: ‹ Профиль
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("‹", 30f, Pal.text).apply {
+            setPadding(dp(8), 0, dp(14), dp(4))
+            setOnClickListener { finish() }
+        })
+        head.addView(tv("Профиль ${Theme.agentName()}", 22f, Pal.text, true))
+        root.addView(head)
+
         val img = ImageView(this).apply { setImageResource(R.drawable.miku_idle) }
         val anim = MikuAnimator(img).also { it.minFrameMs = 33L }
         val moodAnim = if (Relationship.isUpset(this)) "sad" else if (st.idx >= 4) "love" else "idle"
         anim.play(moodAnim)
         anim.start(); heroAnim = anim
-        val head = LinearLayout(this).apply {
+        val headBox = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL
             addView(img, LinearLayout.LayoutParams(dp(120), dp(120)))
             addView(LinearLayout(this@ProfileActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(tv(nm, 22f, Color.WHITE, true))
+                addView(tv(nm, 22f, Pal.text, true))
                 addView(tv("${st.emoji} ${st.name}", 18f, st.color, true))
-                addView(tv("Доверие ${trust.toInt()}/100", 13f, Color.parseColor("#CCFFEE")))
+                addView(tv("Доверие ${trust.toInt()}/100", 13f, Pal.muted))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) })
         }
-        root.addView(card(head))
+        root.addView(card(headBox))
 
         // шкала
         val gauge = GaugeView(this)
-        root.addView(card(tv("Шкала доверия", 15f, Color.WHITE, true), gauge.also { it.layoutParams = LinearLayout.LayoutParams(-1, dp(120)) },
-            tv("💔 критично  →  😢 обижена  →  😟 настороженно  →  🙂 нейтрально  →  😊 доверяет  →  💖 обожает", 11f, Color.parseColor("#B8E6E0"))))
+        root.addView(card(tv("Шкала доверия", 15f, Pal.text, true), gauge.also { it.layoutParams = LinearLayout.LayoutParams(-1, dp(120)) },
+            tv("💔 критично  →  😢 обижена  →  😟 настороженно  →  🙂 нейтрально  →  😊 доверяет  →  💖 обожает", 11f, Pal.muted)))
         ValueAnimator.ofFloat(0f, trust).apply { duration = 1100; interpolator = OvershootInterpolator(1.1f); addUpdateListener { gauge.value = it.animatedValue as Float; gauge.invalidate() } }.start()
 
         // что влияет
-        root.addView(card(tv("Как это работает", 15f, Color.WHITE, true),
-            tv("• Вежливость и обычные просьбы поднимают доверие.\n• Грубость, опасные и незаконные просьбы снижают его.\n• Мелочи (например, странные шутки) почти не влияют, а плохое настроение проходит само, когда общение налаживается.\n• Оценивается только твоё текущее сообщение — история диалога на шкалу не влияет.\n• Если доверие низкое, $nm иногда отказывается что-то делать. Если оно остаётся критическим 7 дней подряд, она предупреждает всю неделю, а затем уходит.\n• Если тебе тяжело и ты пишешь об этом, шкала не меняется: тебе всегда ответят бережно.", 13f, Color.parseColor("#DDFFFF")))) 
+        root.addView(card(tv("Как это работает", 15f, Pal.text, true),
+            tv("• Вежливость и обычные просьбы поднимают доверие.\n• Грубость, опасные и незаконные просьбы снижают его.\n• Мелочи (например, странные шутки) почти не влияют, а плохое настроение проходит само, когда общение налаживается.\n• Оценивается только твоё текущее сообщение — история диалога на шкалу не влияет.\n• Если доверие низкое, $nm иногда отказывается что-то делать. Если оно остаётся критическим 7 дней подряд, она предупреждает всю неделю, а затем уходит.\n• Если тебе тяжело и ты пишешь об этом, шкала не меняется: тебе всегда ответят бережно.", 13f, Pal.text)))
 
         // предупреждение
         if (Relationship.critSince(this) > 0L) {
             root.addView(card(tv("⚠ $nm может уйти", 16f, Color.parseColor("#FF8A80"), true),
-                tv("Доверие критическое. Осталось ${Relationship.daysLeft(this)} дн. Подними его до ${Relationship.RECOVER.toInt()}+ обычными просьбами и вежливостью — и отсчёт отменится.", 13f, Color.WHITE)))
+                tv("Доверие критическое. Осталось ${Relationship.daysLeft(this)} дн. Подними его до ${Relationship.RECOVER.toInt()}+ обычными просьбами и вежливостью — и отсчёт отменится.", 13f, Pal.text)))
         }
 
         // статистика
         val days = ((System.currentTimeMillis() - Relationship.since(this)) / 86_400_000L).toInt() + 1
         val hist = Relationship.history(this)
         val spark = hist.joinToString("") { "▁▂▃▄▅▆▇█"[(it / 13).coerceIn(0, 7)].toString() }
-        root.addView(card(tv("Статистика", 15f, Color.WHITE, true),
-            tv("📅 Дней вместе: $days\n✅ Просьб: ${Relationship.stat(this, "tasks")}\n💬 Добрых слов: ${Relationship.stat(this, "kind")}\n😠 Грубых сообщений: ${Relationship.stat(this, "rude")}\n⚠ Опасных просьб: ${Relationship.stat(this, "danger")}", 13.5f, Color.WHITE),
-            tv(if (spark.isBlank()) "Динамика доверия появится после первых запросов." else "Динамика (по дням): $spark", 15f, th.accent)))
+        root.addView(card(tv("Статистика", 15f, Pal.text, true),
+            tv("📅 Дней вместе: $days\n✅ Просьб: ${Relationship.stat(this, "tasks")}\n💬 Добрых слов: ${Relationship.stat(this, "kind")}\n😠 Грубых сообщений: ${Relationship.stat(this, "rude")}\n⚠ Опасных просьб: ${Relationship.stat(this, "danger")}", 13.5f, Pal.text),
+            tv(if (spark.isBlank()) "Динамика доверия появится после первых запросов." else "Динамика (по дням): $spark", 15f, Pal.accent)))
 
         // уроки
         val lessonsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun fill() {
             lessonsBox.removeAllViews()
-            lessonsBox.addView(tv("🧠 Обучение: ${Lessons.stats(this@ProfileActivity)}", 15f, Color.WHITE, true))
+            lessonsBox.addView(tv("🧠 Обучение: ${Lessons.stats(this@ProfileActivity)}", 15f, Pal.text, true))
             val rec = Lessons.recent(this@ProfileActivity, 8)
-            lessonsBox.addView(tv(if (rec.isEmpty()) "Пока нет. $nm записывает ошибки и удачные пути сама, а ты можешь научить её правилом: напиши «научись: ...»." else rec.joinToString("\n\n") { "• [${it.first}] ${it.second}" }, 12.5f, Color.parseColor("#DDFFFF")))
+            lessonsBox.addView(tv(if (rec.isEmpty()) "Пока нет. $nm записывает ошибки и удачные пути сама, а ты можешь научить её правилом: напиши «научись: ...»." else rec.joinToString("\n\n") { "• [${it.first}] ${it.second}" }, 12.5f, Pal.muted))
         }
         fill()
-        val clear = Button(this).apply { text = "Забыть уроки"; isAllCaps = false; setTextColor(Color.WHITE); Ui.pressFx(this, Color.GRAY, th.cardFill, Color.GRAY, 36f)
-            setOnClickListener { Lessons.clear(this@ProfileActivity); fill() } }
+        val clear = TextView(this).apply {
+            text = "Забыть уроки"; textSize = 13f; setTextColor(Pal.muted); typeface = Typeface.DEFAULT_BOLD
+            background = Style.shape(Pal.card, Pal.cardStroke, 100f, 1.2f, this@ProfileActivity)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setOnClickListener { Lessons.clear(this@ProfileActivity); fill() }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) }
+        }
         root.addView(card(lessonsBox, clear))
         setContentView(scroll)
     }
